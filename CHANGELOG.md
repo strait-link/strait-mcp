@@ -2,10 +2,20 @@
 
 ## Unreleased
 
+## 0.9.5 (22 Dec 2026)
+
+- Errors, prompts, tool descriptions, the remote consent page, skills, README and SECURITY.md name the V13 dashboard
+  places (K016): secret and publishable keys and webhooks are on **Dashboard → Developer page** (the "no secret key"
+  errors link https://app.straitlink.in/dev/keys), app details on **Settings → Your app and website** (the
+  `setupUrl` that `get_app_setup` returns), QR style on **Settings → Brand look → Your QR codes**, imports on
+  **Your links → Bring your links**, test mode in the developer page's step-3 test window. The V4 names
+  (Settings → Keys, Setup → Your keys, Apps & stores, Import →, Analytics) are gone; a test fails if they come back.
+  Plugin 0.2.4.
 - Wording: iPhone install matching is live (proven on a real iPhone 13, iOS 26.1, 22 Dec 2026) and stays off by
   default until the workspace owner switches it on. The server instructions, README and the troubleshoot skill no
   longer call it opt-in. `skills/strait-setup/SKILL.md` and `src/docs-index.json` are generated from the site and
   follow when the site's wording changes (`npm run skill:sync`, `npm run docs-index`).
+- Bundled docs rebuilt from the site (`4f05036`).
 
 ## 0.9.4 (22 Dec 2026)
 

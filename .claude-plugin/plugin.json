@@ -23,7 +23,7 @@
     "secret_key": {
       "type": "string",
       "title": "Strait secret key",
-      "description": "A secret key from Dashboard → Settings → Keys (st_live_…). Make one just for Claude Code; Read only is enough if Claude should only look.",
+      "description": "A secret key from Dashboard → Developer page → Keys (st_live_…). Make one just for Claude Code; Read only is enough if Claude should only look.",
       "sensitive": true,
       "required": true
     }

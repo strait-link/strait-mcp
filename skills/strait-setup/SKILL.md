@@ -15,15 +15,15 @@ store or website when it is not, and keep the destination through the install (d
 
 ## Rules (never break these)
 
-1. **Two keys.** The **publishable key** (`st_pub_live_…`, Dashboard → Setup → Your keys: https://app.straitlink.in/setup#keys) goes in app and website code.
-   The **secret key** (`st_live_…`, Dashboard → Settings → Keys: https://app.straitlink.in/settings#keys) is for servers only. Never put a secret key
+1. **Two keys.** The **publishable key** (`st_pub_live_…`, Dashboard → Developer page → Keys: https://app.straitlink.in/dev/keys) goes in app and website code.
+   The **secret key** (`st_live_…`, Dashboard → Developer page → Keys: https://app.straitlink.in/dev/keys) is for servers only. Never put a secret key
    in an app, a website, a repo or a client bundle. If you find one there, tell the user to revoke it.
 2. **One callback.** Every mobile SDK delivers every kind of link open (app closed, background, foreground, first
    open after install) through one `onLink` callback. Route from `e.path` and `e.params` when `e.matched` is
    true; don't add a second deep-link handler for the link domain (React Navigation `linking`, Expo Router default
    routing). `onLink` replays past events to late subscribers, so subscribing after `start()` is fine.
-3. **iPhone links are live; iPhone install matching is opt-in.** Say so when you set up iOS: the screen after an App Store install is an Estimated match the owner switches on. Don't add clipboard reading yourself. On iPhone the app owner
-   chooses the method in the dashboard (Settings → iPhone installs: device matching and/or paste handoff), and the SDK
+3. **iPhone links and iPhone install matching are live; install matching is off by default.** Say so when you set up iOS: the screen after an App Store install is an Estimated match the owner switches on in Settings. Don't add clipboard reading yourself. On iPhone the app owner
+   chooses the method in the dashboard (Settings → Your app and website: device matching and/or paste handoff), and the SDK
    reads that choice from the server at runtime, so changing it needs no app release. New workspaces start with both
    off (`clipboardBoost` in the SDK is deprecated and ignored).
 4. **Android deferred links** use the Google Play Install Referrer, so testing them needs a build installed from
@@ -49,17 +49,17 @@ store or website when it is not, and keep the destination through the install (d
    - Expo: `scheme`, `android.intentFilters` (with `autoVerify`) and `ios.associatedDomains` in `app.json`, then a
      **development build** (`npx expo run:android` or EAS). Expo Go cannot test this.
 4. **Install the SDK** (versions are pinned here and on each docs page):
-   - React Native / Expo: `npm install @straitlink/react-native@0.11.4 @react-native-async-storage/async-storage react-native-play-install-referrer`
+   - React Native / Expo: `npm install @straitlink/react-native@0.11.7 @react-native-async-storage/async-storage react-native-play-install-referrer`
      → https://straitlink.in/docs/sdks/react-native/ (Expo: https://straitlink.in/docs/sdks/expo/)
-   - Flutter: in `pubspec.yaml`, `strait_sdk: ^0.10.7` (pub.dev),
+   - Flutter: in `pubspec.yaml`, `strait_sdk: ^0.10.10` (pub.dev),
      then `flutter pub add app_links shared_preferences play_install_referrer flutter_timezone`
      → https://straitlink.in/docs/sdks/flutter/
-   - Android: `implementation("com.github.strait-link:strait-sdk-android:v0.10.5")` (JitPack: add `maven("https://jitpack.io")`) plus
+   - Android: `implementation("com.github.strait-link:strait-sdk-android:v0.10.8")` (JitPack: add `maven("https://jitpack.io")`) plus
      `com.android.installreferrer:installreferrer:2.2` → https://straitlink.in/docs/sdks/android/
-   - iOS: Swift Package `https://github.com/strait-link/strait-sdk-swift` from `0.11.5` → https://straitlink.in/docs/sdks/ios/
-   - Unity: Package Manager → Add package from git URL → `https://github.com/strait-link/strait-sdk-unity.git?path=src#v0.9.5` → https://straitlink.in/docs/sdks/unity/
-   - Web (count tap visits and sales on a website; deferred links resolve in the app, not on the web): `npm install @straitlink/web@0.8.5` → https://straitlink.in/docs/sdks/web/
-   - Capacitor / Ionic: `npm install @straitlink/capacitor@0.4.5 && npx cap sync` (Swift Package Manager on iOS; JitPack is added for you on Android)
+   - iOS: Swift Package `https://github.com/strait-link/strait-sdk-swift` from `0.11.9` → https://straitlink.in/docs/sdks/ios/
+   - Unity: Package Manager → Add package from git URL → `https://github.com/strait-link/strait-sdk-unity.git?path=src#v0.9.8` → https://straitlink.in/docs/sdks/unity/
+   - Web (count tap visits and sales on a website; deferred links resolve in the app, not on the web): `npm install @straitlink/web@0.8.7` → https://straitlink.in/docs/sdks/web/
+   - Capacitor / Ionic: `npm install @straitlink/capacitor@0.4.7 && npx cap sync` (Swift Package Manager on iOS; JitPack is added for you on Android)
      → https://straitlink.in/docs/sdks/capacitor/
    - Server (creates links, sends events; secret key from an environment variable): `npm install @straitlink/node@0.8.2`
      → https://straitlink.in/docs/sdks/node/
@@ -68,13 +68,13 @@ store or website when it is not, and keep the destination through the install (d
    `start()` once at launch, and subscribe to `onLink`. In Expo Router also add `app/+native-intent.tsx` as the
    docs show. On the web, call `reportWebOpen` on page load and `trackEvent` for conversions; never add
    `resolveDeferredLink` (deprecated, not available on the web: it sends nothing and always answers `matched: false`).
-6. **Make a test link**: Dashboard → Links, or the MCP `create_link` tool, or `POST /v1/links` from a server with the
+6. **Make a test link**: Dashboard → Your links, or the MCP `create_link` tool, or `POST /v1/links` from a server with the
    secret key. The destination must be `https://`; the app receives its path and query. Share the `shortUrl` the
    API returns (slugs are unique per workspace). For many links use `POST /v1/links/batch` (up to 500 per call).
 
 ## Verify (run these, don't assume)
 
-Start with the one setup check. It runs every check the dashboard's Integration health runs (app details, the
+Start with the one setup check. It runs every check the developer page's Health page runs (app details, the
 app files on each domain, SDK reporting, SDK version, link opens, webhooks), each as pass, warn, fail, unknown or
 skip, with a `fix` when not passing:
 
@@ -97,7 +97,7 @@ curl https://<handle>.strait.link/.well-known/apple-app-site-association
 adb shell pm get-app-links <package.name>
 
 # 3. Tap the link from WhatsApp or Gmail on a real phone: the app opens on the right screen and
-#    onLink fires with matched: true. The tap and the open show in Dashboard → Analytics.
+#    onLink fires with matched: true. The tap and the open show in Dashboard → Weekly report.
 ```
 
 If links open the browser: a missing SHA-256 (most often the Play App Signing key), a typo in the host, or the app

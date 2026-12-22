@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Wording: iPhone install matching is live (proven on a real iPhone 13, iOS 26.1, 22 Dec 2026) and stays off by
+  default until the workspace owner switches it on. The server instructions, README and the troubleshoot skill no
+  longer call it opt-in. `skills/strait-setup/SKILL.md` and `src/docs-index.json` are generated from the site and
+  follow when the site's wording changes (`npm run skill:sync`, `npm run docs-index`).
+
 ## 0.9.4 (22 Dec 2026)
 
 - Dependency updates only, no tool or behaviour changes. Lockfile now resolves `hono` 4.13.18 (fixes the `validator()`

@@ -63,7 +63,7 @@ All pass but one link still misbehaves? The checks are workspace-wide: continue 
 
 - **Android** needs a build installed **from Google Play** (internal testing is fine); sideloaded builds have no
   install referrer. While the app isn't public, set "When someone without the app taps a link" to Always Google Play.
-- **iPhone** is opt-in: device matching must be on in Dashboard → Settings → iPhone installs, the person taps **Get the app** on the Safari
+- **iPhone** install matching is live but off by default: device matching must be on in Dashboard → Settings → iPhone installs, the person taps **Get the app** on the Safari
   page and opens the app within an hour on the same network.
 - The deferred check runs **once per install**: uninstall and reinstall to test again. Expo Go can't run the SDK.
 - The code must subscribe with `onLink` and route only when `matched` is true; read `reason` when it is false

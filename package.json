@@ -67,5 +67,8 @@
   "publishConfig": {
     "access": "public",
     "provenance": true
+  },
+  "overrides": {
+    "vite": "8.3.7"
   }
 }

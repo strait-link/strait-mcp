@@ -22,7 +22,7 @@ export async function runTool(t: StraitTool, client: StraitClient, args: unknown
     if (t.needsKey && !client.hasSecretKey) {
       return {
         isError: true,
-        content: [{ type: 'text', text: `${t.name} needs a Strait secret key. Set STRAIT_SECRET_KEY (st_live_…, from Dashboard → Settings → Keys: https://app.straitlink.in/settings#keys) in this MCP server's environment.` }],
+        content: [{ type: 'text', text: `${t.name} needs a Strait secret key. Set STRAIT_SECRET_KEY (st_live_…, from Dashboard → Developer page → Keys: https://app.straitlink.in/dev/keys) in this MCP server's environment.` }],
       };
     }
     const out = await t.run(client, args as never);

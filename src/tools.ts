@@ -427,7 +427,7 @@ export const TOOLS: StraitTool[] = [
       'and scheme; iPhone Team ID, bundle ID and App ID; each link domain with its assetlinks.json and apple-app-site-association ' +
       'URL and whether the scheduled check found it served (null = not checked yet); per platform (android, ios, web) the newest ' +
       "app open and the Strait SDK version it sent. Compare it with the app's own files (applicationId, signing key, bundle ID, " +
-      'associated domains) before editing code. App details are changed by a person in Dashboard → Apps & stores (also Setup › Your apps, setupUrl). ' +
+      'associated domains) before editing code. App details are changed by a person in Dashboard → Settings → Your app and website (setupUrl). ' +
       'Then run verify_app_setup. Needs a read or full secret key.',
     inputSchema: {},
     annotations: { title: 'Read the app setup', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
@@ -496,7 +496,7 @@ export const TOOLS: StraitTool[] = [
         webhooks: webhooks.map((w) => ({ id: w.id, site: hostOf(w.url), events: w.events, active: w.active, createdAt: w.createdAt })),
         next: webhooks.length
           ? 'Call list_webhook_deliveries again with webhookId set to one of these ids.'
-          : 'This workspace has no webhooks. Add one in Dashboard → Settings → Webhooks.',
+          : 'This workspace has no webhooks. Add one in Dashboard → Developer page → Webhooks.',
       };
     },
   }),
@@ -517,7 +517,7 @@ export const TOOLS: StraitTool[] = [
       "Write. Sends one past webhook delivery again, right away, to the webhook's current URL, with the same X-Strait-Delivery id " +
       '(receivers that de-duplicate on it are safe); its retry schedule starts over. For failed deliveries. This re-sends a real ' +
       'event into the receiving system, so it needs confirm: true; without it nothing is sent. Refused (409) when already ' +
-      'delivered or being sent right now. A paused webhook must be turned back on first (Dashboard → Settings → Webhooks), ' +
+      'delivered or being sent right now. A paused webhook must be turned back on first (Dashboard → Developer page → Webhooks), ' +
       'otherwise the redelivery fails at once.',
     inputSchema: {
       deliveryId: uuid.describe('The delivery id, from list_webhook_deliveries'),
@@ -640,7 +640,7 @@ export const TOOLS: StraitTool[] = [
   tool({
     name: 'get_link_qr',
     description:
-      'Read-only. A print-ready QR code for a link, in the workspace\'s QR style (Dashboard → Settings → QR codes); the options override it ' +
+      'Read-only. A print-ready QR code for a link, in the workspace\'s QR style (Dashboard → Settings → Brand look → Your QR codes); the options override it ' +
       'for this one code, or pass preset to use a saved style (get_workspace lists them). Returns the image (PNG, or SVG markup) and the exact URL in the code. By default scans add utm_source=qr, so ' +
       'they show as the qr channel in analytics. Refused (400) if the colours have under 3:1 contrast.',
     inputSchema: {
@@ -925,7 +925,7 @@ export const TOOLS: StraitTool[] = [
     description:
       'Read-only. The workspace\'s webhooks: id, receiver site (the host only: receiver URLs often carry a secret), the events each one ' +
       'gets (link.clicked, app.opened, install.matched, app.event, referral.converted) and whether it is on. Never returns signing secrets. Use the id with ' +
-      'list_webhook_deliveries or test_webhook. Webhooks are added in Dashboard → Settings → Webhooks.',
+      'list_webhook_deliveries or test_webhook. Webhooks are added in Dashboard → Developer page → Webhooks.',
     inputSchema: {},
     annotations: { title: 'List webhooks', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     needsKey: true,
@@ -988,5 +988,5 @@ export const SERVER_INSTRUCTIONS = [
   'Custom link domains: list_domains shows each domain\'s status and the DNS records still to add.',
   'Setting up an app: get_app_setup shows the app details Strait has; after each change run verify_app_setup and work through every check that is not pass or skip until ok is true (a check still unknown after two tries: tell the user and go on).',
   'When something does not work, start with verify_app_setup. When a link opens the browser instead of the app, then run check_app_links on the link domain and the app domain, then trace_tap on the link; for a missing deferred link or event, list_taps and list_events. check_link checks any vendor\'s link (Firebase page.link, Branch) before a migration.',
-  'iPhone links: live · install matching: live, off by default. Universal Links are live; install matching (deferred deep linking on iOS) is live (proven on a real iPhone) but off until the workspace owner turns it on, and its matches are labelled Estimated. Never call it beta, experimental or opt-in, and never quote a match rate: link https://straitlink.in/iphone-status/. Android uses the Play Install Referrer. On iPhone the workspace picks the method (device matching, paste handoff, both or neither) in Dashboard → Settings → iPhone installs, read by the SDK at runtime; device matching is off for new workspaces. Use search_docs before answering setup questions.',
+  'iPhone links: live · install matching: live, off by default. Universal Links are live; install matching (deferred deep linking on iOS) is live (proven on a real iPhone) but off until the workspace owner turns it on, and its matches are labelled Estimated. Never call it beta, experimental or opt-in, and never quote a match rate: link https://straitlink.in/iphone-status/. Android uses the Play Install Referrer. On iPhone the workspace picks the method (device matching, paste handoff, both or neither) in Dashboard → Settings → Your app and website, read by the SDK at runtime; device matching is off for new workspaces. Use search_docs before answering setup questions.',
 ].join('\n');

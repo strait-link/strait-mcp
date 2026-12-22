@@ -51,9 +51,9 @@ function sdkStep(p?: string): string {
     pick +
     `If you cannot open web pages, use search_docs for "${name} install" and "${name} create the client" instead. ` +
     'Then paste the install command and the setup code exactly as the page shows them: same package names, same versions, same order; ' +
-    'never guess a package or a version. The app gets the publishable key from Dashboard → Setup → Your keys and the endpoint ' +
+    'never guess a package or a version. The app gets the publishable key from Dashboard → Developer page → Keys and the endpoint ' +
     "https://<link domain from step 1>; never put a secret key in the app (that includes the one I gave you). " +
-    'Give me the dashboard steps the page lists (package name, SHA-256 fingerprints, Team ID and bundle ID in Dashboard → Apps & stores) ' +
+    'Give me the dashboard steps the page lists (package name, SHA-256 fingerprints, Team ID and bundle ID in Dashboard → Settings → Your app and website) ' +
     'as a short list, because only I can do them. '
   );
 }
@@ -70,7 +70,7 @@ const DOCTOR_IDS =
   'key.secret (a secret key is inside the app: use the publishable key and revoke that secret key), key.invalid (not a publishable key), ' +
   'endpoint.invalid (endpoint is not the https link domain), host.unreachable (the phone could not reach the link domain), ' +
   'host.file_missing (the endpoint does not serve assetlinks.json / apple-app-site-association: endpoint is not the Strait link domain), ' +
-  'app.none (no app of that platform in Dashboard → Apps & stores), app.unknown (a warning: the SDK could not read the app id), ' +
+  'app.none (no app of that platform in Dashboard → Settings → Your app and website), app.unknown (a warning: the SDK could not read the app id), ' +
   "app.missing (this package / bundle ID is not listed), cert.missing (this build's signing certificate fingerprint is not listed; " +
   'debug, release and Play App Signing each have their own)';
 
@@ -89,16 +89,16 @@ export const PROMPTS: StraitPrompt[] = [
     text: ({ platform: p }) =>
       'Take me from zero to a working Strait link in my app. Go one step at a time and tell me what you found after each step. ' +
       '1) get_workspace to check the key: the workspace name, its link domain and what the key may do. ' +
-      'If it fails, stop and tell me to make a secret key in Dashboard → Settings → Keys and add it to this AI tool (https://straitlink.in/docs/mcp/). ' +
-      'If the key is read only, say that you cannot create links with it and that I can make the first link in Dashboard → Links instead. ' +
+      'If it fails, stop and tell me to make a secret key in Dashboard → Developer page → Keys and add it to this AI tool (https://straitlink.in/docs/mcp/). ' +
+      'If the key is read only, say that you cannot create links with it and that I can make the first link in Dashboard → Your links instead. ' +
       '2) list_links: if I already have a link, offer to use it. Otherwise propose one link: slug first-link and a longUrl I give you ' +
       "(an https page on my app's website, for example the home page; the app receives its path). Show me the slug and longUrl and ask me to answer yes. " +
       'Only after my yes, create_link, then give me its shortUrl. ' +
       '3) Add the SDK. ' +
       sdkStep(p) +
-      '4) check_app_links on the link domain: list each error finding with its fix (most are in Dashboard → Apps & stores). ' +
+      '4) check_app_links on the link domain: list each error finding with its fix (most are in Dashboard → Settings → Your app and website). ' +
       '5) Verify with Test mode (https://straitlink.in/docs/test-mode.md, or search_docs for "test mode run a test"): ' +
-      "add a debug-only button that calls the SDK's checkDeferred() as the page shows; I turn on Test mode in Dashboard → Setup → Test a link (a 15-minute window), " +
+      "add a debug-only button that calls the SDK's checkDeferred() as the page shows; I open a test window on the developer page, step 3 (it lasts 15 minutes), " +
       "tap the shortUrl on my phone, install and open the debug build and press the button. onLink should fire with kind deferred, matched true and matchMethod test. " +
       'Then list_taps for the slug over the last hour to confirm my tap arrived. If the reply says no tap was seen, I tap the link again and press the button again; ' +
       'if another phone checked in first, I start a new test. ' +
@@ -150,12 +150,12 @@ export const PROMPTS: StraitPrompt[] = [
       `2) Ask me to paste my links: long Dynamic Links (with link=, afl=, ifl=…), rows from the Firebase export CSV, or short links${d ? ` on ${d}` : ''}. ` +
       'For a short link with no long form, run check_link on it to learn where it goes now (a few checks a minute; say which ones you could not check). ' +
       "3) Build one Strait link per old link: the slug is the old link's code (the path after the domain), longUrl must be https; " +
-      'list any link you cannot map and why. Old app settings (package name, bundle ID, App Store ID) are not per link: tell me to add them once in Dashboard → Apps & stores. ' +
+      'list any link you cannot map and why. Old app settings (package name, bundle ID, App Store ID) are not per link: tell me to add them once in Dashboard → Settings → Your app and website. ' +
       '4) Show me the plan as a table (slug, longUrl, fallbacks) with the count, and ask me to answer yes. Create nothing before I say yes. ' +
       '5) After my yes, batch_create_links in groups of at most 500. A slug that already exists comes back as a 409 for that item, so a re-run is safe. ' +
       'Report how many were created, already existed or failed, with each failure. ' +
       '6) get_link on one created slug and check_app_links on the host of its shortUrl, then tell me what is left: ' +
-      'point my app and backend at the new shortUrl links, and for big exports the dashboard has Import → Move from Firebase.',
+      'point my app and backend at the new shortUrl links, and for big exports the dashboard has Your links → Bring your links.',
   },
   {
     name: 'why_not_open',

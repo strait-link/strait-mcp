@@ -21,7 +21,7 @@ Also list where people see old links: emails, push, website, QR codes, SMS templ
 
 ## 2. Order (so nothing points at a link that doesn't exist)
 
-1. **Settings** (the user): package name, SHA-256 fingerprints, Team ID and bundle ID in Dashboard → Apps & stores.
+1. **Settings** (the user): package name, SHA-256 fingerprints, Team ID and bundle ID in Dashboard → Settings → Your app and website.
 2. **Links**: import the old links with their old codes (step 4).
 3. **App**: ship an update with the Strait SDK (step 5).
 4. **Server**: make new links with `POST /v1/links`, then replace old links where you control the text.
@@ -36,16 +36,16 @@ Also list where people see old links: emails, push, website, QR codes, SMS templ
 | `ofl` | `$desktop_url`, `$canonical_url`, `$fallback_url` | `desktopUrl` |
 | `st` / `sd` / `si` | `$og_title` / `$og_description` / `$og_image_url` | `title` / `description` / `imageUrl` |
 | `utmCampaign` | `~campaign` (`~channel` → `utm_source` on `longUrl`) | `campaign` |
-| `apn`, `ibi`, `isi` | app settings | Once, in Dashboard → Apps & stores, not per link |
+| `apn`, `ibi`, `isi` | app settings | Once, in Dashboard → Settings → Your app and website, not per link |
 
 `amv`/`imv`, `efr` and Branch journeys, banners and `$one_time_use` have no Strait field; say so. Analytics history stays with the old vendor.
 
 ## 4. Import the links (there is no CLI import command)
 
-- **Firebase, any size**: Dashboard → Import → Move from Firebase. Upload each CSV from the Google Takeout zip; no export:
+- **Firebase, any size**: Dashboard → Your links → Bring your links (Firebase). Upload each CSV from the Google Takeout zip; no export:
   type the old domain. It rebuilds codes, fallbacks, previews and `utm_` tags and lists the links that need a destination.
   https://straitlink.in/docs/migrate-from-firebase/one-step/
-- **Branch**: Dashboard → Import → From Branch, upload the unedited CSV or JSON export, Preview, then Import.
+- **Branch**: Dashboard → Your links → Bring your links (Branch), upload the unedited CSV or JSON export, Preview, then Import.
 - **From the AI tool**: the `migrate_firebase_links` prompt, or build the rows yourself: `check_link` on an old short link to
   learn where it goes, show the plan table, and after a yes `batch_create_links` (up to 500 per call).
 - **Script, thousands of links**: `POST https://strait.link/v1/links/batch` (up to 500 per call, `Authorization: Bearer $SECRET_KEY`).

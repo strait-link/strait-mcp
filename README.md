@@ -28,7 +28,7 @@ that can create links, so this README makes no "first" or "only" claim; it descr
 
 **iPhone links: live · install matching: live, off by default.** iPhone links (Universal Links) are live. iPhone
 install matching (deferred deep linking on iOS) is live, proven on a real iPhone on 22 Dec 2026, and off by default:
-the workspace owner switches on a method in Dashboard → Settings → iPhone installs (device matching, paste handoff,
+the workspace owner switches on a method in Dashboard → Settings → Your app and website (device matching, paste handoff,
 both or neither), which the SDK reads at runtime. iPhone matches are labelled Estimated. Where it stands:
 https://straitlink.in/iphone-status/. Android uses the Play Install Referrer.
 
@@ -39,7 +39,7 @@ https://straitlink.in/iphone-status/. Android uses the Play Install Referrer.
 
 ## Tools
 
-A read-only secret key (Dashboard → Settings → Keys, access "Read only") is offered only the tools that read
+A read-only secret key (Dashboard → Developer page → Keys, access "Read only") is offered only the tools that read
 (0.5.1; the hosted server already did this). Full and links-only keys see every tool; the API still refuses anything
 outside the key's access.
 
@@ -102,7 +102,7 @@ Clients that show MCP prompts (Claude Code: type `/`) offer six starters. All bu
 
 ## Keys
 
-The server needs a **secret key** (`st_live_…`) from **Dashboard → Settings → Keys**. A secret key can change your
+The server needs a **secret key** (`st_live_…`) from **Dashboard → Developer page → Keys**. A secret key can change your
 links, so:
 
 - Create a separate key for your AI tools, so you can revoke it on its own.

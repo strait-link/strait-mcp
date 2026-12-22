@@ -26,7 +26,7 @@ again until `ok` is true. At most 6 runs a minute; a check still unknown after t
 A 403 `key_scope` means a links-only key: use a read or full key, or go to the sections below.
 
 - `android_app` / `ios_app` fail: package name, SHA-256 fingerprints, Team ID or bundle ID missing in Dashboard →
-  Apps & stores. `get_app_setup` shows what Strait has; compare with the app's applicationId, signing keys (debug,
+  Settings → Your app and website. `get_app_setup` shows what Strait has; compare with the app's applicationId, signing keys (debug,
   upload, Play App signing) and bundle ID, then give the user the values to add (only a person can save them).
 - `app_file.<android|ios>.<host>` fail: that domain's file doesn't work; `check_app_links` on that host, then section 3.
   warn "still has older app details": wait 10 minutes and run it again.
@@ -43,12 +43,12 @@ All pass but one link still misbehaves? The checks are workspace-wide: continue 
 ## 1. The link opens the browser, not the app
 
 1. `get_link` <slug>: active, not expired? Then `check_app_links` on the shortUrl's host (and on a custom domain).
-   Each error finding has a fix line, almost always in Dashboard → Apps & stores.
+   Each error finding has a fix line, almost always in Dashboard → Settings → Your app and website.
 2. `simulate_tap` <slug> with ua `android`, `iphone`, `whatsapp-android` or `instagram-android`, or `trace_tap` for all
    channels: what Strait does on that phone and why. Then `list_taps` (last hour): no tap means it never reached Strait.
 3. Usual causes, in order:
    - **Android SHA-256 missing.** Each build has its own: debug keystore, upload key, and for Play installs the
-     **App signing key** (Play Console → App integrity). Add every one in Apps & stores.
+     **App signing key** (Play Console → App integrity). Add every one in Settings → Your app and website.
    - **Intent filter**: `android:autoVerify="true"`, `https`, `android:host` exactly the link domain.
    - **Installed before the files were right.** Android verifies at install: reinstall, then
      `adb shell pm get-app-links <package>` must say `verified`.
@@ -63,7 +63,7 @@ All pass but one link still misbehaves? The checks are workspace-wide: continue 
 
 - **Android** needs a build installed **from Google Play** (internal testing is fine); sideloaded builds have no
   install referrer. While the app isn't public, set "When someone without the app taps a link" to Always Google Play.
-- **iPhone** install matching is live but off by default: device matching must be on in Dashboard → Settings → iPhone installs, the person taps **Get the app** on the Safari
+- **iPhone** install matching is live but off by default: device matching must be on in Dashboard → Settings → Your app and website, the person taps **Get the app** on the Safari
   page and opens the app within an hour on the same network.
 - The deferred check runs **once per install**: uninstall and reinstall to test again. Expo Go can't run the SDK.
 - The code must subscribe with `onLink` and route only when `matched` is true; read `reason` when it is false
@@ -75,15 +75,15 @@ All pass but one link still misbehaves? The checks are workspace-wide: continue 
 ## 3. assetlinks.json / AASA checks fail
 
 - `check_app_links` domain=<handle>.strait.link (no key needed), or https://straitlink.in/tools/app-links-checker/ .
-- `404` for assetlinks.json means the Android fields in Apps & stores are empty; a missing app in AASA means Team ID or
-  bundle ID is missing. Both files are built from Dashboard → Apps & stores: fix the values there, not in a file.
+- `404` for assetlinks.json means the Android fields in Settings → Your app and website are empty; a missing app in AASA means Team ID or
+  bundle ID is missing. Both files are built from Dashboard → Settings → Your app and website: fix the values there, not in a file.
 - Custom domain: `list_domains`; the files are served there only once it is `live` (not `pending_dns`), and the app
   build must list that domain too (intent filter host, `applinks:` entry). https://straitlink.in/docs/custom-domains/
 - Background: https://straitlink.in/docs/app-links/
 
 ## 4. Taps, opens or events don't show
 
-- Taps and app opens show in Dashboard → Analytics within a minute. Link-preview robots (WhatsApp, Slack) are never
+- Taps and app opens show in Dashboard → Your links within a minute. Link-preview robots (WhatsApp, Slack) are never
   counted. Days are UTC. Check with `list_taps` (owner or admin secret key) and `get_analytics`.
 - Events: `list_events` (last 7 days). If missing:
   - `trackEvent` returned false: offline or wrong publishable key; events are not queued, retry in app code.

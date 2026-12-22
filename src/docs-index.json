@@ -1,7 +1,7 @@
 {
  "source": "https://straitlink.in",
  "builtFrom": "site/content/docs",
- "siteCommit": "db7741e",
+ "siteCommit": "4f05036",
  "sections": [
   {
    "page": "What is Strait?",
@@ -4488,7 +4488,7 @@
    "group": "AI tools & CLI",
    "section": null,
    "url": "https://straitlink.in/docs/mcp/",
-   "markdown": "Setting up an app with an AI coding tool? Use the AI step on the [developer page](https://straitlink.in/docs/developer-page/).\n\nMCP (Model Context Protocol) is the standard way AI tools such as Claude and Cursor plug into other services. Strait gives you the same 34 tools two ways:\n\n- **Hosted:** `https://strait.link/mcp`. Nothing to install: your tool sends your secret key in an `Authorization` header. Works in Claude Code, Cursor, VS Code and any client that can send a header.\n- **Local:** `@straitlink/mcp` on npm (version 0.9.3). Your tool starts it on your computer. Use it for Claude Desktop and Codex.\n\nSign-in with OAuth (no key to copy) is not available yet, so the Claude web connector, which needs OAuth, can't use the hosted server today."
+   "markdown": "Setting up an app with an AI coding tool? Use the AI step on the [developer page](https://straitlink.in/docs/developer-page/).\n\nMCP (Model Context Protocol) is the standard way AI tools such as Claude and Cursor plug into other services. Strait gives you the same 34 tools two ways:\n\n- **Hosted:** `https://strait.link/mcp`. Nothing to install: your tool sends your secret key in an `Authorization` header. Works in Claude Code, Cursor, VS Code and any client that can send a header.\n- **Local:** `@straitlink/mcp` on npm (version 0.9.4). Your tool starts it on your computer. Use it for Claude Desktop and Codex.\n\nSign-in with OAuth (no key to copy) is not available yet, so the Claude web connector, which needs OAuth, can't use the hosted server today."
   },
   {
    "page": "Use Strait from Claude, Cursor or Codex (MCP)",

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.4 (22 Dec 2026)
+
+- Dependency updates only, no tool or behaviour changes. Lockfile now resolves `hono` 4.13.18 (fixes the `validator()`
+  Content-Type bypass advisory), `@hono/node-server` 2.1.8 and `cross-spawn` 7.1.2, all pulled in by
+  `@modelcontextprotocol/sdk`. Dev only: vite pinned to 8.3.7 (GHSA-p4f5-76q4-ffq7) via an npm override.
+  `npm audit` reports 0 vulnerabilities.
+
 ## 0.9.3 (10 Nov 2026)
 
 - Errors, prompts, skills and the listings name the dashboard screens as they are: secret keys are in

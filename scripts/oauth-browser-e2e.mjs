@@ -3,7 +3,8 @@
 //        node scripts/oauth-browser-e2e.mjs [outdir]     (the key is typed into the page, never printed)
 // For each viewport (1440×900, 390×844) and each callback kind it checks:
 //   loopback (http://127.0.0.1:<port>/callback, a real local server): Connect → code → token → tools/list; Cancel → access_denied
-//   claude.ai (https://claude.ai/api/mcp/auth_callback, answered by the browser's route stub): Connect reaches it with code + iss
+//   claude.ai (https://claude.ai/api/mcp/auth_callback): Connect makes the browser request it with code + state
+//   (the code is useless to claude.ai without its own state, and expires unused in 10 minutes)
 import http from 'node:http';
 import { createHash, randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
@@ -42,7 +43,8 @@ for (const [w, h] of [[1440, 900], [390, 844]]) {
   const claudeId = await register('Claude', CLAUDE);
   const page = await browser.newPage({ viewport: { width: w, height: h } });
   const csp = []; page.on('console', (m) => /Content Security Policy|form-action/i.test(m.text()) && csp.push(m.text()));
-  await page.route('https://claude.ai/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<p id="ok">claude callback</p>' }));
+  // The real claude.ai receives the code without our state and moves on; record the request the browser sent it.
+  const toClaude = []; page.on('request', (r) => r.url().startsWith(CLAUDE) && toClaude.push(new URL(r.url())));
 
   // loopback: Connect
   hits = [];
@@ -73,9 +75,9 @@ for (const [w, h] of [[1440, 900], [390, 844]]) {
   await page.goto(authorizeUrl(claudeId, CLAUDE, `k-${tag}`).url);
   check(`${tag} consent for Claude shows claude.ai`, (await page.locator('.dest').textContent({ timeout: 3000 }).catch(() => '')).includes('claude.ai'));
   await page.fill('#k', KEY);
-  await Promise.all([page.waitForURL(`${CLAUDE}**`, { timeout: 15000 }).catch(() => {}), page.click('button[value=connect]')]);
-  const cu = new URL(page.url());
-  check(`${tag} Connect → browser reaches claude.ai's callback with code + state`, cu.origin + cu.pathname === CLAUDE && cu.searchParams.get('code') && cu.searchParams.get('state') === `k-${tag}`);
+  await Promise.all([page.waitForURL((u) => u.hostname === 'claude.ai', { timeout: 15000 }).catch(() => {}), page.click('button[value=connect]')]);
+  const cu = toClaude.at(-1) ?? new URL(page.url());
+  check(`${tag} Connect → browser reaches claude.ai's callback with code + state`, cu.origin + cu.pathname === CLAUDE && cu.searchParams.get('code') && cu.searchParams.get('state') === `k-${tag}`, page.url().split('?')[0] + ' ' + (await page.locator('.err').textContent({ timeout: 1000 }).catch(() => '')));
   check(`${tag} no CSP violations`, csp.length === 0, csp.join(' | ').slice(0, 200));
   await page.close();
 }

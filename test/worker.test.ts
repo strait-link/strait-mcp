@@ -5,7 +5,7 @@
  * bearer-key mode and that the OAuth endpoints are wired.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import worker, { type Env } from '../src/worker.js';
+import worker, { CLIENT_REGISTRATION_TTL, type Env } from '../src/worker.js';
 
 class MemoryKV {
   private m = new Map<string, string>();
@@ -162,6 +162,8 @@ describe('remote MCP worker', () => {
       expect(html).toContain('<strong>claude.ai</strong>');
       expect(r.headers.get('x-frame-options')).toBe('DENY');
       expect(r.headers.get('content-security-policy')).toMatch(/frame-ancestors 'none'/);
+      // Chrome checks form-action on the 302 after the POST too: the callback origin must be listed, nothing wider.
+      expect(r.headers.get('content-security-policy')).toMatch(/form-action 'self' https:\/\/claude\.ai;/);
       expect(r.headers.get('cache-control')).toBe('no-store');
     });
 
@@ -175,10 +177,12 @@ describe('remote MCP worker', () => {
     });
 
     it('registration: only AI-tool https hosts and this machine (loopback) may receive a code', async () => {
-      for (const ok of [[redirect], ['https://chatgpt.com/connector_platform_oauth_redirect'], ['http://127.0.0.1:33418/callback'], ['http://localhost:6274/oauth/callback']]) {
+      for (const ok of [[redirect], ['https://claude.com/api/mcp/auth_callback'], ['https://chatgpt.com/connector_platform_oauth_redirect'], ['https://vscode.dev/redirect'], ['http://127.0.0.1:33418/callback'], ['http://localhost:6274/oauth/callback']]) {
         expect((await worker.fetch(registerReq(ok), env(), ctx)).status, ok[0]).toBe(201);
       }
-      for (const bad of [['https://evil.example/cb'], [redirect, 'https://evil.example/cb'], ['https://claude.ai.evil.example/cb'], ['https://user@claude.ai/cb']]) {
+      // Host alone is not enough: a custom GPT or another connector on the same host would receive the code.
+      for (const bad of [['https://evil.example/cb'], [redirect, 'https://evil.example/cb'], ['https://claude.ai.evil.example/cb'], ['https://user@claude.ai/cb'],
+        ['https://chatgpt.com/aip/g-123/oauth/callback'], ['https://chatgpt.com/connector/oauth/abc'], ['https://claude.ai/other'], [`${redirect}?x=1`], ['https://vscode.dev/redirect/x']]) {
         const r = await worker.fetch(registerReq(bad), env(), ctx);
         expect(r.status, bad.join(' ')).toBe(400);
         // The provider itself refuses some (user@host) as invalid_client_metadata; ours answer invalid_redirect_uri.
@@ -197,6 +201,23 @@ describe('remote MCP worker', () => {
       const loc = new URL(r.headers.get('location')!);
       expect(loc.searchParams.get('error')).toBe('invalid_request');
       expect(loc.searchParams.get('state')).toBe('s2');
+    });
+
+    it('registration: a global cap across addresses, and registered clients expire after 31 days', async () => {
+      const keys: string[] = [];
+      const OAUTH_RATE = { limit: async ({ key, delta }: { key: string; delta?: number }) => (keys.push(`${key} ${delta}`), { success: !key.endsWith(':all') }) };
+      const puts: { key: string; ttl?: number }[] = [];
+      const kv = new MemoryKV();
+      const put = kv.put.bind(kv);
+      (kv as any).put = async (k: string, v: string, o?: { expirationTtl?: number }) => (puts.push({ key: k, ttl: o?.expirationTtl }), put(k, v));
+      const blocked = await worker.fetch(registerReq([redirect]), env({ OAUTH_KV: kv as never, OAUTH_RATE } as never), ctx);
+      expect(blocked.status).toBe(429);
+      expect(keys).toEqual([expect.stringMatching(/^\/register:\S+ 6$/), '/register:all 12']);
+      expect(puts).toEqual([]);
+      const ok = await worker.fetch(registerReq([redirect]), env({ OAUTH_KV: kv as never }), ctx);
+      expect(ok.status).toBe(201);
+      expect(puts.find((p) => p.key.startsWith('client:'))?.ttl).toBe(CLIENT_REGISTRATION_TTL);
+      expect(CLIENT_REGISTRATION_TTL).toBe(31 * 24 * 60 * 60);
     });
 
     it('rate limit: OAuth writes from one address stop with 429 before touching KV', async () => {

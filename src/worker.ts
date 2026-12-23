@@ -73,20 +73,27 @@ async function keyUserId(secretKey: string): Promise<string> {
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
-/** Headers on every HTML page this Worker serves: no framing (clickjacking), no inline scripts, no referrer. */
-const PAGE_HEADERS = {
-  'content-type': 'text/html; charset=utf-8',
-  'x-frame-options': 'DENY',
-  'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
-  'referrer-policy': 'no-referrer',
-  'cache-control': 'no-store',
-};
+/**
+ * Headers on every HTML page this Worker serves: no framing (clickjacking), no scripts, no referrer.
+ * `formTarget` is the client's callback origin: Chrome applies form-action to the 302 that follows the consent
+ * POST, so the form may post to this page and be redirected only to that one (already allow-listed) origin.
+ */
+function pageHeaders(formTarget?: string): Record<string, string> {
+  return {
+    'content-type': 'text/html; charset=utf-8',
+    'x-frame-options': 'DENY',
+    'content-security-policy': `default-src 'none'; style-src 'unsafe-inline'; form-action 'self'${formTarget ? ` ${formTarget}` : ''}; frame-ancestors 'none'; base-uri 'none'`,
+    'referrer-policy': 'no-referrer',
+    'cache-control': 'no-store',
+  };
+}
 
 const PAGE_STYLE = `:root{color-scheme:light dark}body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 16px;color:#070A10;background:#fff}
 input{width:100%;padding:.6rem;font:inherit;border:1px solid #888;border-radius:6px;box-sizing:border-box}
 button{margin-top:1rem;margin-right:.5rem;padding:.6rem 1.2rem;font:inherit;border:0;border-radius:6px;background:#FF6A13;color:#070A10;font-weight:600}
 button.secondary{background:transparent;color:inherit;border:1px solid #888}
 .err{color:#c62828}.muted{opacity:.8;font-size:.9em}
+.dest{border:1px solid #888;border-radius:6px;padding:.6rem .8rem}.dest strong{font-size:1.15em}
 @media (prefers-color-scheme:dark){body{color:#F3F5F8;background:#0A0E15}input{background:#151B26;color:#F3F5F8}a{color:#FF9A57}.err{color:#FF8A80}}`;
 
 /** The host the user is sent back to, shown on the consent page so they can see where the token goes. */
@@ -105,11 +112,11 @@ export function consentPage(clientName: string, redirectUri: string, error?: str
 <h1>Connect ${esc(clientName)} to Strait</h1>
 <p>${esc(clientName)} will be able to do what the key you paste can do, in that key's workspace only: a full key creates and changes links, a read-only key only reads.</p>
 <p>Paste a secret key from <a href="https://app.straitlink.in/dev/keys" target="_blank" rel="noopener">Dashboard → Developer page → Keys</a> (it starts with <code>st_live_</code>). Create a separate key for this connection: deleting that key later disconnects ${esc(clientName)} at once. It is checked with Strait and stored encrypted with this connection.</p>
-<p class="muted">After you connect, you go back to <strong>${esc(returnHost(redirectUri))}</strong>. Only continue if you started this from ${esc(clientName)}.</p>
+<p class="dest">After you connect, you go back to <strong>${esc(returnHost(redirectUri))}</strong>.<br>Only continue if you started this from ${esc(clientName)} and that address is where you use it.</p>
 ${error ? `<p class="err" role="alert">${esc(error)}</p>` : ''}
 <form method="post"><label for="k">Secret key</label><input id="k" name="secretKey" type="password" autocomplete="off" required pattern="st_(live|test)_.+">
 <button type="submit" name="action" value="connect">Connect</button><button type="submit" name="action" value="deny" class="secondary" formnovalidate>Cancel</button></form></body></html>`;
-  return new Response(html, { status: error ? 400 : 200, headers: PAGE_HEADERS });
+  return new Response(html, { status: error ? 400 : 200, headers: pageHeaders(new URL(redirectUri).origin) });
 }
 
 /** A request the provider rejected before we know where to send the user back (bad client or redirect URI). */
@@ -118,7 +125,7 @@ function errorPage(message: string, status = 400): Response {
 <title>Strait: cannot connect</title><style>${PAGE_STYLE}</style></head><body>
 <h1>This connection request is not valid</h1><p class="err">${esc(message)}</p>
 <p>Start again from your AI tool. If it keeps happening, the tool may be misconfigured.</p></body></html>`;
-  return new Response(html, { status, headers: PAGE_HEADERS });
+  return new Response(html, { status, headers: pageHeaders() });
 }
 
 /** /authorize (consent), /healthz and /. The provider serves /token, /register and the metadata itself. */
@@ -172,12 +179,20 @@ const defaultHandler = {
 };
 
 /**
- * Where an authorization code may be sent: https to these AI tools, or http/https on this
- * machine (CLI and desktop tools listen on a loopback port). Anything else could be a page that
- * phishes a key under a familiar client name, so it is refused at /register and at /authorize.
+ * Where an authorization code may be sent: these exact AI-tool callbacks, or http/https on this machine
+ * (CLI and desktop tools listen on a loopback port). Registration is open, so anything wider could be a page
+ * that phishes a key under a familiar client name: a host alone is not enough (a custom GPT's callback, or
+ * another ChatGPT connector's /connector/oauth/<id>, lives on chatgpt.com too). Checked at /register and
+ * /authorize; no query or fragment. ChatGPT uses the stable callback because we return `iss` (RFC 9207).
  * Add a tool here when it asks (support@straitlink.in); bearer-key mode works for every tool.
  */
-export const REDIRECT_HOSTS = ['claude.ai', 'claude.com', 'chatgpt.com', 'vscode.dev', 'insiders.vscode.dev'];
+export const REDIRECT_URIS = [
+  'https://claude.ai/api/mcp/auth_callback',
+  'https://claude.com/api/mcp/auth_callback',
+  'https://chatgpt.com/connector_platform_oauth_redirect',
+  'https://vscode.dev/redirect',
+  'https://insiders.vscode.dev/redirect',
+];
 const LOOPBACK = ['localhost', '127.0.0.1', '[::1]'];
 
 export function allowedRedirect(uri: string): boolean {
@@ -187,8 +202,8 @@ export function allowedRedirect(uri: string): boolean {
   } catch {
     return false;
   }
-  if (u.username || u.password || u.hash) return false;
-  if (u.protocol === 'https:' && REDIRECT_HOSTS.includes(u.hostname)) return true;
+  if (u.username || u.password || u.hash || u.search) return false;
+  if (REDIRECT_URIS.includes(u.origin + u.pathname)) return true;
   return (u.protocol === 'http:' || u.protocol === 'https:') && LOOPBACK.includes(u.hostname);
 }
 
@@ -197,8 +212,11 @@ function checkRegistration({ clientMetadata }: { clientMetadata: Record<string, 
   const uris = Array.isArray(clientMetadata.redirect_uris) ? clientMetadata.redirect_uris : [];
   const bad = uris.find((u) => typeof u !== 'string' || !allowedRedirect(u));
   if (bad === undefined) return undefined;
-  return { code: 'invalid_redirect_uri', description: `Strait sends sign-in codes only to ${REDIRECT_HOSTS.join(', ')} or this machine (localhost). Use a secret key in the Authorization header instead, or ask support@straitlink.in to add your tool.` };
+  return { code: 'invalid_redirect_uri', description: `Strait sends sign-in codes only to ${REDIRECT_URIS.join(', ')} or this machine (localhost). Use a secret key in the Authorization header instead, or ask support@straitlink.in to add your tool.` };
 }
+
+/** A registered client is deleted 31 days after registration, one day after the longest grant it can hold. */
+export const CLIENT_REGISTRATION_TTL = 31 * 24 * 60 * 60;
 
 /** Token lifetimes: short access tokens, refresh for 30 days (then the user connects again). */
 export const ACCESS_TOKEN_TTL = 60 * 60;
@@ -224,6 +242,7 @@ function providerFor(origin: string): OAuthProvider<Env> {
       clientRegistrationEndpoint: '/register',
       // No OAuth scopes: the pasted key's own access (full, links only, read only) is what the token can do.
       clientRegistrationCallback: checkRegistration,
+      clientRegistrationTTL: CLIENT_REGISTRATION_TTL,
       accessTokenTTL: ACCESS_TOKEN_TTL,
       refreshTokenTTL: REFRESH_TOKEN_TTL,
       resourceMetadata: { resource: `${origin}/mcp`, authorization_servers: [origin], resource_name: 'Strait' },
@@ -240,7 +259,10 @@ export default {
     const weight = request.method === 'POST' ? OAUTH_WRITES[url.pathname] : undefined;
     if (env.OAUTH_RATE && weight) {
       const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
-      if (!(await env.OAUTH_RATE.limit({ key: `${url.pathname}:${ip}`, delta: weight })).success) {
+      const limited = !(await env.OAUTH_RATE.limit({ key: `${url.pathname}:${ip}`, delta: weight })).success ||
+        // Every new client is a KV write: also cap registrations from all addresses together (10 a minute per location).
+        (url.pathname === '/register' && !(await env.OAUTH_RATE.limit({ key: '/register:all', delta: 12 })).success);
+      if (limited) {
         return Response.json({ error: 'slow_down', error_description: 'Too many requests. Wait a minute and try again.' }, { status: 429, headers: { 'retry-after': '60' } });
       }
     }

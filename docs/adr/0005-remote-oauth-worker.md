@@ -25,10 +25,14 @@ Reuse: the provider library, `createStraitServer()` (same tools as npm and hoste
 
 ## Security (STRIDE)
 - **Spoofing / phishing:** registration is open (DCR), so anyone can register a client named "Claude". Redirect URIs
-  are therefore an allow-list (`REDIRECT_HOSTS`: claude.ai, claude.com, chatgpt.com, vscode.dev,
-  insiders.vscode.dev, plus loopback http/https on any port for CLI and desktop tools), checked at `/register` and
-  again at `/authorize`. A code can only reach those tools or the user's own machine. The consent page also shows the
-  return host. Other tools: bearer-key mode, or ask to be added.
+  are therefore an exact allow-list (`REDIRECT_URIS`: the claude.ai / claude.com `/api/mcp/auth_callback`, ChatGPT's
+  stable `connector_platform_oauth_redirect`, `vscode.dev/redirect`, `insiders.vscode.dev/redirect`, plus loopback
+  http/https on any port for CLI and desktop tools), checked at `/register` and again at `/authorize`. Hosts alone are
+  not enough (review 23 Dec): a custom GPT callback (`chatgpt.com/aip/g-…/oauth/callback`) or another connector's
+  `chatgpt.com/connector/oauth/<id>` would hand the code to someone else's account. The consent page shows the return
+  host in a box next to the button. Other tools: bearer-key mode, or ask to be added.
+- **Consent CSP:** `form-action 'self' <callback origin>`. Chrome enforces form-action on the redirect after the
+  POST, so `'self'` alone silently blocked Connect and Cancel (found in review 23 Dec, proven in Chromium).
 - **Tampering / code interception:** PKCE is required for every client (the library requires it only for public
   clients); S256 only. Client and redirect are re-parsed from the query on POST, never from the form.
 - **Data exposure:** the secret key is stored only inside the grant's props, encrypted with a key derived from the
@@ -55,3 +59,11 @@ Reuse: the provider library, `createStraitServer()` (same tools as npm and hoste
 
 ## Cost
 $0: Workers requests, one KV namespace, a rate-limit binding and a Custom Domain on our own zone.
+
+## Review fixes (23 Dec, strait-mcp#47)
+1. CSP `form-action 'self'` blocked the post-consent 302 in Chrome → callback origin added.
+2. Host-level redirect allow-list → exact callback URLs.
+3. Registered clients now expire after 31 days (`clientRegistrationTTL`), and `/register` has a cap across all
+   addresses (10 a minute per location) on top of the per-address one. Residual: the rate-limit binding counts per
+   Cloudflare location, so a spread-out attacker can still create more than that across many locations; each refused
+   or capped request writes nothing.

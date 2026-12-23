@@ -63,9 +63,15 @@ connect by URL (claude.ai connectors, ChatGPT, Claude Code `/mcp`). Decision rec
 - **OAuth** (`@cloudflare/workers-oauth-provider`): dynamic client registration (`/register`), `/authorize`, `/token`
   (also RFC 7009 revocation), authorization-server metadata and RFC 9728 protected-resource metadata
   (`/.well-known/oauth-protected-resource/mcp`).
-  - Redirect URIs are an allow-list (`REDIRECT_HOSTS` in `src/worker.ts`: claude.ai, claude.com, chatgpt.com,
-    vscode.dev, insiders.vscode.dev, and loopback on any port), checked at `/register` and `/authorize`. Add a tool
-    there when it asks.
+  - Redirect URIs are an exact allow-list (`REDIRECT_URIS` in `src/worker.ts`: claude.ai and claude.com
+    `/api/mcp/auth_callback`, `chatgpt.com/connector_platform_oauth_redirect` (the stable callback; we return `iss`,
+    RFC 9207), `vscode.dev/redirect`, `insiders.vscode.dev/redirect`, and loopback on any port), no query, checked at
+    `/register` and `/authorize`. A host alone is not enough: a custom GPT or another connector lives on chatgpt.com
+    too. Add a tool there when it asks.
+  - The consent page's CSP `form-action` lists `'self'` and the client's callback origin only: Chrome applies it to
+    the 302 after the POST. `scripts/oauth-browser-e2e.mjs` proves Connect and Cancel in a real Chromium.
+  - Registered clients expire after 31 days (one day after the longest grant); registrations are also capped across
+    all addresses (10 a minute per location) on top of the per-address limit.
   - PKCE S256 for every client. No OAuth scopes: the token can do what the pasted key can, in its workspace.
   - The consent page asks for a secret key, checks it with `GET /v1/links?limit=1`, and keeps it only inside the
     grant, which the provider encrypts with the token (a test checks that KV never holds the key in plain text).

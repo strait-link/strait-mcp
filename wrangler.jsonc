@@ -58,6 +58,10 @@
         "STRAIT_API_URL": "https://strait.link",
         "MCP_ORIGIN": "https://mcp.strait.link"
       },
+      // API calls reach strait.link through the edge Worker: same-zone fetch() cannot reach a Worker route.
+      "services": [
+        { "binding": "STRAIT_EDGE", "service": "strait-edge" }
+      ],
       // OAuth clients, grants and tokens (the provider encrypts grant props with the token).
       // Namespace "strait-mcp-production-OAUTH_KV", created 23 Dec 2026.
       "kv_namespaces": [

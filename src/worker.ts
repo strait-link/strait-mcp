@@ -20,6 +20,12 @@ export interface Env {
   /** "on" enables the server; anything else answers 404 everywhere. */
   REMOTE_MCP?: string;
   STRAIT_API_URL?: string;
+  /**
+   * Service binding to the strait-edge Worker (production). A Worker on the strait.link zone cannot fetch() a
+   * same-zone hostname served by another Worker's route (it would skip the edge and hit the placeholder origin: 522),
+   * so API calls go through the binding. Unset on workers.dev and in tests: plain fetch.
+   */
+  STRAIT_EDGE?: { fetch: typeof fetch };
   /** This server's public origin (RFC 9728 resource id = <origin>/mcp). Default https://mcp.strait.link. */
   MCP_ORIGIN?: string;
   OAUTH_KV: KVNamespace;
@@ -36,8 +42,13 @@ interface GrantProps {
 const USER_AGENT = `strait-mcp/${SERVER_VERSION} (remote)`;
 
 /** One stateless MCP exchange for this request, as the given key. */
-export async function handleMcp(request: Request, secretKey: string, env: Pick<Env, 'STRAIT_API_URL'>): Promise<Response> {
-  const client = new StraitClient({ apiUrl: env.STRAIT_API_URL, secretKey, userAgent: USER_AGENT });
+function apiClient(secretKey: string, env: Pick<Env, 'STRAIT_API_URL' | 'STRAIT_EDGE'>): StraitClient {
+  const edge = env.STRAIT_EDGE;
+  return new StraitClient({ apiUrl: env.STRAIT_API_URL, secretKey, userAgent: USER_AGENT, fetch: edge ? (input, init) => edge.fetch(input, init) : undefined });
+}
+
+export async function handleMcp(request: Request, secretKey: string, env: Pick<Env, 'STRAIT_API_URL' | 'STRAIT_EDGE'>): Promise<Response> {
+  const client = apiClient(secretKey, env);
   // A read-only key sees only the tools that read. One GET /v1/workspace, only when the tool list is asked for.
   const listsTools = request.method === 'POST' && (await request.clone().text().catch(() => '')).includes('"tools/list"');
   const server = createStraitServer(client, listsTools ? await toolsForKey(client) : undefined);
@@ -145,7 +156,7 @@ const defaultHandler = {
     const secretKey = String(form.get('secretKey') ?? '').trim();
     if (!isSecretKey(secretKey)) return consentPage(clientName, authReq.redirectUri, 'That is not a secret key. It starts with st_live_ (a publishable key, st_pub_…, will not work).');
     try {
-      await new StraitClient({ apiUrl: env.STRAIT_API_URL, secretKey, userAgent: USER_AGENT }).listLinks({ limit: 1 });
+      await apiClient(secretKey, env).listLinks({ limit: 1 });
     } catch {
       return consentPage(clientName, authReq.redirectUri, 'Strait did not accept that key. Check it in Dashboard → Developer page → Keys (a key is shown only once; create a new one if needed).');
     }

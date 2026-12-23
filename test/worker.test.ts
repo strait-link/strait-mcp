@@ -87,6 +87,22 @@ describe('remote MCP worker', () => {
     expect(names).not.toContain('remove_domain');
   });
 
+  it('with the STRAIT_EDGE service binding, API calls go through it (same-zone fetch cannot reach the edge route)', async () => {
+    const viaBinding: string[] = [];
+    vi.stubGlobal('fetch', async () => {
+      throw new Error('global fetch must not be used when STRAIT_EDGE is bound');
+    });
+    const STRAIT_EDGE = { fetch: async (input: RequestInfo | URL) => (viaBinding.push(new URL(String(input instanceof Request ? input.url : input)).pathname), Response.json({ links: [], nextCursor: null })) };
+    const r = await worker.fetch(
+      rpc({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'list_links', arguments: { limit: 1 } } }, { authorization: 'Bearer st_live_test_binding', 'mcp-protocol-version': '2025-06-18' }),
+      env({ STRAIT_EDGE } as never),
+      ctx,
+    );
+    expect(r.status).toBe(200);
+    expect(((await r.json()) as any).result.isError).toBeFalsy();
+    expect(viaBinding).toEqual(['/v1/links']);
+  });
+
   it('a publishable key is not a bearer key: it goes to OAuth, which refuses it', async () => {
     const r = await worker.fetch(rpc({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, { authorization: 'Bearer st_pub_live_nope' }), env(), ctx);
     expect(r.status).toBe(401);

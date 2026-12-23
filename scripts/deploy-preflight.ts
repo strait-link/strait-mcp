@@ -45,6 +45,7 @@ export function checkDeployConfig(cfg: Json, { forDeploy }: { forDeploy: boolean
   if (!routes.some((r) => r.pattern === 'mcp.strait.link/*' && r.zone_name === 'strait.link')) out.push('env.production.routes needs { "pattern": "mcp.strait.link/*", "zone_name": "strait.link" } (the edge wildcard route wins otherwise).');
   const kv = ((prod.kv_namespaces ?? []) as Json[]).find((k) => k.binding === 'OAUTH_KV');
   if (!((prod.ratelimits ?? []) as Json[]).some((r) => r.name === 'OAUTH_RATE')) out.push('env.production.ratelimits needs the OAUTH_RATE binding (KV writes are shared with the edge).');
+  if (!((prod.services ?? []) as Json[]).some((s) => s.binding === 'STRAIT_EDGE' && s.service === 'strait-edge')) out.push('env.production.services needs { "binding": "STRAIT_EDGE", "service": "strait-edge" } (same-zone fetch to strait.link gets 522).');
   const preview = ((cfg.env ?? {}) as Json).preview as Json | undefined;
   if (preview) {
     if (preview.name === 'strait-mcp') out.push('env.preview.name must not be "strait-mcp" (it would replace production).');

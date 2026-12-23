@@ -44,6 +44,9 @@ describe('wrangler.jsonc (remote MCP deploy config)', () => {
     const noRoute = clone();
     noRoute.env.production.routes = [];
     expect(checkDeployConfig(noRoute, { forDeploy: false }).join(' ')).toMatch(/mcp\.strait\.link/);
+    const noEdge = clone();
+    noEdge.env.production.services = [];
+    expect(checkDeployConfig(noEdge, { forDeploy: false }).join(' ')).toMatch(/STRAIT_EDGE/);
     const domainOnly = clone();
     domainOnly.env.production.routes = [{ pattern: 'mcp.strait.link', custom_domain: true }];
     expect(checkDeployConfig(domainOnly, { forDeploy: false }).join(' ')).toMatch(/edge wildcard route/);

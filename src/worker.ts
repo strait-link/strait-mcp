@@ -26,10 +26,16 @@ export interface Env {
    * so API calls go through the binding. Unset on workers.dev and in tests: plain fetch.
    */
   STRAIT_EDGE?: { fetch: typeof fetch };
+  /**
+   * Secret shared with strait-edge (engine ADR 0305). With it, calls through STRAIT_EDGE carry the caller's address
+   * (X-Strait-Client-Ip), so the engine's per-address limits see each MCP user, not one shared Worker address.
+   * Sent only through the binding, never over plain fetch. Unset = no address sent (one shared address).
+   */
+  BINDING_AUTH?: string;
   /** This server's public origin (RFC 9728 resource id = <origin>/mcp). Default https://mcp.strait.link. */
   MCP_ORIGIN?: string;
   OAUTH_KV: KVNamespace;
-  /** Per-address limit on the OAuth writes (/register, /token, consent POST). Missing in tests and local dev. */
+  /** Per-address limit on the OAuth writes (/register, /token, consent POST) and on /mcp. Missing in tests and local dev. */
   OAUTH_RATE?: { limit(o: { key: string; delta?: number }): Promise<{ success: boolean }> };
   /** Injected by OAuthProvider. */
   OAUTH_PROVIDER: OAuthHelpers;
@@ -41,14 +47,26 @@ interface GrantProps {
 
 const USER_AGENT = `strait-mcp/${SERVER_VERSION} (remote)`;
 
-/** One stateless MCP exchange for this request, as the given key. */
-function apiClient(secretKey: string, env: Pick<Env, 'STRAIT_API_URL' | 'STRAIT_EDGE'>): StraitClient {
+type ApiEnv = Pick<Env, 'STRAIT_API_URL' | 'STRAIT_EDGE' | 'BINDING_AUTH'>;
+
+/** The API client for one request, as the given key. `request` is the caller's: its Cloudflare address goes along. */
+function apiClient(secretKey: string, env: ApiEnv, request: Request): StraitClient {
   const edge = env.STRAIT_EDGE;
-  return new StraitClient({ apiUrl: env.STRAIT_API_URL, secretKey, userAgent: USER_AGENT, fetch: edge ? (input, init) => edge.fetch(input, init) : undefined });
+  const ip = request.headers.get('cf-connecting-ip');
+  const viaEdge: typeof fetch | undefined = edge
+    ? (input, init) => {
+        if (!env.BINDING_AUTH || !ip) return edge.fetch(input, init);
+        const headers = new Headers(init?.headers);
+        headers.set('x-strait-client-ip', ip);
+        headers.set('x-strait-binding-auth', env.BINDING_AUTH);
+        return edge.fetch(input, { ...init, headers });
+      }
+    : undefined;
+  return new StraitClient({ apiUrl: env.STRAIT_API_URL, secretKey, userAgent: USER_AGENT, fetch: viaEdge });
 }
 
-export async function handleMcp(request: Request, secretKey: string, env: Pick<Env, 'STRAIT_API_URL' | 'STRAIT_EDGE'>): Promise<Response> {
-  const client = apiClient(secretKey, env);
+export async function handleMcp(request: Request, secretKey: string, env: ApiEnv): Promise<Response> {
+  const client = apiClient(secretKey, env, request);
   // A read-only key sees only the tools that read. One GET /v1/workspace, only when the tool list is asked for.
   const listsTools = request.method === 'POST' && (await request.clone().text().catch(() => '')).includes('"tools/list"');
   const server = createStraitServer(client, listsTools ? await toolsForKey(client) : undefined);
@@ -163,7 +181,7 @@ const defaultHandler = {
     const secretKey = String(form.get('secretKey') ?? '').trim();
     if (!isSecretKey(secretKey)) return consentPage(clientName, authReq.redirectUri, 'That is not a secret key. It starts with st_live_ (a publishable key, st_pub_…, will not work).');
     try {
-      await apiClient(secretKey, env).listLinks({ limit: 1 });
+      await apiClient(secretKey, env, request).listLinks({ limit: 1 });
     } catch {
       return consentPage(clientName, authReq.redirectUri, 'Strait did not accept that key. Check it in Dashboard → Developer page → Keys (a key is shown only once; create a new one if needed).');
     }
@@ -228,6 +246,8 @@ export const REFRESH_TOKEN_TTL = 30 * 24 * 60 * 60;
  * because AI tools such as claude.ai refresh every user's token from a few shared addresses.
  */
 const OAUTH_WRITES: Record<string, number> = { '/register': 6, '/authorize': 6, '/token': 1 };
+/** Every /mcp request (any method, either auth mode) counts 1: 120 a minute per address and location (ADR 0305). */
+const MCP_WEIGHT = 1;
 
 const providers = new Map<string, OAuthProvider<Env>>();
 function providerFor(origin: string): OAuthProvider<Env> {
@@ -256,7 +276,7 @@ export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     if (env.REMOTE_MCP !== 'on') return new Response('Not found', { status: 404 });
     const url = new URL(request.url);
-    const weight = request.method === 'POST' ? OAUTH_WRITES[url.pathname] : undefined;
+    const weight = url.pathname === '/mcp' ? MCP_WEIGHT : request.method === 'POST' ? OAUTH_WRITES[url.pathname] : undefined;
     if (env.OAUTH_RATE && weight) {
       const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
       const limited = !(await env.OAUTH_RATE.limit({ key: `${url.pathname}:${ip}`, delta: weight })).success ||

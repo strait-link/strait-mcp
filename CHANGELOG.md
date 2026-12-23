@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Remote Worker: each MCP caller keeps its own address at the engine (engine ADR 0305). Calls through the edge binding
+  carry the caller's CF-Connecting-IP with the shared secret `BINDING_AUTH`, so one caller's bad keys no longer
+  trip the engine's failed-key limit for every user; `/mcp` is limited per address too (120 a minute). Not an npm change.
 - Remote OAuth server live at `https://mcp.strait.link/mcp` (K095, ADR 0005; Worker `strait-mcp`, not an npm change).
   Redirect URIs are an exact allow-list (claude.ai and claude.com `/api/mcp/auth_callback`, ChatGPT's
   `connector_platform_oauth_redirect`, vscode.dev and insiders.vscode.dev `/redirect`, loopback), the consent page's

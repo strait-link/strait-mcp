@@ -38,7 +38,7 @@
         { "binding": "OAUTH_KV", "id": "fe99814ca43b48009ce8a9faade0cc61" }
       ],
       "ratelimits": [
-        { "name": "OAUTH_RATE", "namespace_id": "9502", "simple": { "limit": 20, "period": 60 } }
+        { "name": "OAUTH_RATE", "namespace_id": "9502", "simple": { "limit": 120, "period": 60 } }
       ],
       "observability": { "enabled": true, "head_sampling_rate": 1 }
     },
@@ -61,9 +61,9 @@
       "kv_namespaces": [
         { "binding": "OAUTH_KV", "id": "5e03aabd2c6c4ee8b1460253aaa03e49" }
       ],
-      // 20 OAuth writes (/register, /token, consent) a minute per address and location: KV writes are shared with the edge.
+      // OAuth writes per address and location: /register and consent count 6 (20 a minute), /token 1 (120). KV writes are shared with the edge.
       "ratelimits": [
-        { "name": "OAUTH_RATE", "namespace_id": "9501", "simple": { "limit": 20, "period": 60 } }
+        { "name": "OAUTH_RATE", "namespace_id": "9501", "simple": { "limit": 120, "period": 60 } }
       ],
       // Request logs in the Cloudflare dashboard. The Worker never logs keys or tokens.
       "observability": { "enabled": true, "head_sampling_rate": 1 }

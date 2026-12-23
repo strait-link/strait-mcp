@@ -24,7 +24,7 @@ export interface Env {
   MCP_ORIGIN?: string;
   OAUTH_KV: KVNamespace;
   /** Per-address limit on the OAuth writes (/register, /token, consent POST). Missing in tests and local dev. */
-  OAUTH_RATE?: { limit(o: { key: string }): Promise<{ success: boolean }> };
+  OAUTH_RATE?: { limit(o: { key: string; delta?: number }): Promise<{ success: boolean }> };
   /** Injected by OAuthProvider. */
   OAUTH_PROVIDER: OAuthHelpers;
 }
@@ -193,8 +193,12 @@ function checkRegistration({ clientMetadata }: { clientMetadata: Record<string, 
 export const ACCESS_TOKEN_TTL = 60 * 60;
 export const REFRESH_TOKEN_TTL = 30 * 24 * 60 * 60;
 
-/** The OAuth endpoints that write to KV (which is shared with the rest of the account). */
-const OAUTH_WRITES = ['/register', '/token', '/authorize'];
+/**
+ * The OAuth endpoints that write to KV (shared with the rest of the account), and how much one POST counts
+ * against OAUTH_RATE (120 a minute per address and location): /register and consent 20 a minute, /token 120,
+ * because AI tools such as claude.ai refresh every user's token from a few shared addresses.
+ */
+const OAUTH_WRITES: Record<string, number> = { '/register': 6, '/authorize': 6, '/token': 1 };
 
 const providers = new Map<string, OAuthProvider<Env>>();
 function providerFor(origin: string): OAuthProvider<Env> {
@@ -222,9 +226,10 @@ export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     if (env.REMOTE_MCP !== 'on') return new Response('Not found', { status: 404 });
     const url = new URL(request.url);
-    if (env.OAUTH_RATE && request.method === 'POST' && OAUTH_WRITES.includes(url.pathname)) {
+    const weight = request.method === 'POST' ? OAUTH_WRITES[url.pathname] : undefined;
+    if (env.OAUTH_RATE && weight) {
       const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
-      if (!(await env.OAUTH_RATE.limit({ key: `${url.pathname}:${ip}` })).success) {
+      if (!(await env.OAUTH_RATE.limit({ key: `${url.pathname}:${ip}`, delta: weight })).success) {
         return Response.json({ error: 'slow_down', error_description: 'Too many requests. Wait a minute and try again.' }, { status: 429, headers: { 'retry-after': '60' } });
       }
     }

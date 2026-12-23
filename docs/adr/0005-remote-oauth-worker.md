@@ -41,8 +41,9 @@ Reuse: the provider library, `createStraitServer()` (same tools as npm and hoste
   Developer page → Keys ends every connection made with it at once (the API refuses it). Access tokens last 1 hour,
   refresh tokens 30 days.
 - **DoS / cost:** KV writes are shared with the edge Worker (930 of the free 1,000 a day on 15 Dec). `/register`,
-  `/token` and `/authorize` POSTs are rate limited per address (Workers rate-limit binding, 20 a minute per location)
-  before any KV write; refused registrations write nothing.
+  `/token` and `/authorize` POSTs are rate limited per address before any KV write (Workers rate-limit binding, per
+  location): `/register` and consent 20 a minute, `/token` 120, because claude.ai and ChatGPT refresh every user's token
+  from a few shared addresses. Refused registrations write nothing. A refresh loop by a key holder is bounded the same way.
 
 ## Architecture
 - Separate Worker `strait-mcp`, Custom Domain `mcp.strait.link` (wins over the `*.strait.link` wildcard the edge

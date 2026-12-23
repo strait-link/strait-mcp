@@ -186,11 +186,17 @@ describe('remote MCP worker', () => {
     it('rate limit: OAuth writes from one address stop with 429 before touching KV', async () => {
       const kv = new MemoryKV();
       const keys: string[] = [];
-      const OAUTH_RATE = { limit: async ({ key }: { key: string }) => (keys.push(key), { success: false }) };
+      const OAUTH_RATE = { limit: async ({ key, delta }: { key: string; delta?: number }) => (keys.push(`${key} ${delta}`), { success: false }) };
       const r = await worker.fetch(registerReq([redirect]), env({ OAUTH_KV: kv as never, OAUTH_RATE } as never), ctx);
       expect(r.status).toBe(429);
       expect(kv.values()).toEqual([]);
-      expect(keys[0]).toMatch(/^\/register:/);
+      expect(keys[0]).toMatch(/^\/register:\S+ 6$/);
+      // /token counts 1: AI tools refresh many users' tokens from a few shared addresses
+      await worker.fetch(new Request('https://mcp.test/token', { method: 'POST', body: '' }), env({ OAUTH_RATE } as never), ctx);
+      expect(keys[1]).toMatch(/^\/token:\S+ 1$/);
+      // GETs (consent page, metadata) are not counted
+      await worker.fetch(new Request('https://mcp.test/.well-known/oauth-authorization-server'), env({ OAUTH_RATE } as never), ctx);
+      expect(keys).toHaveLength(2);
     });
 
     it('an unknown client gets an error page', async () => {

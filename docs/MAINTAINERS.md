@@ -72,8 +72,8 @@ connect by URL (claude.ai connectors, ChatGPT, Claude Code `/mcp`). Decision rec
     It shows where the user is sent back to, has a Cancel button (`access_denied` back to the client), and sends
     `X-Frame-Options: DENY`, a strict CSP and `Cache-Control: no-store`.
   - Access tokens last 1 hour; refresh tokens 30 days. Deleting the key in the dashboard ends the connection.
-  - `/register`, `/token` and consent POSTs: 20 a minute per address (rate-limit binding `OAUTH_RATE`), because KV
-    writes are shared with the edge Worker.
+  - Rate limit per address (binding `OAUTH_RATE`, before any KV write): `/register` and consent POSTs 20 a minute,
+    `/token` 120 (claude.ai and ChatGPT refresh many users from shared addresses). KV writes are shared with the edge.
   - Later: replace the paste-a-key page with dashboard sign-in that mints a scoped key.
 - **`/healthz`** returns `{ ok, service, version, mcp }` with no upstream call, for the post-deploy check.
 - The handle `mcp` is reserved (engine migration 0296), so no workspace's links can sit under this domain.

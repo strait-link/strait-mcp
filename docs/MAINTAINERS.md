@@ -51,7 +51,7 @@ real MCP tools and prompts and link only real docs pages; `test/skills.test.ts` 
   site's `lib/seo.mjs` and deploy the site); the secret is the hex private key,
   `openssl pkey -in key.pem -noout -text | grep -A3 "priv:" | tail -n +2 | tr -d ' :\n'`. Delete `key.pem` after.
 
-## OAuth remote server (mcp.strait.link)
+## OAuth remote server (mcp.strait.link, live since 23 Dec 2026)
 
 The hosted server above (`strait.link/mcp`) needs a key in a header. This Worker adds OAuth sign-in for clients that
 connect by URL (claude.ai connectors, ChatGPT, Claude Code `/mcp`). Decision record: `docs/adr/0005-remote-oauth-worker.md`.

@@ -34,8 +34,13 @@ https://straitlink.in/iphone-status/. Android uses the Play Install Referrer.
 
 > **Hosted server.** The same tools are served at `https://strait.link/mcp` (Streamable HTTP, since 24 Oct 2026):
 > `claude mcp add --transport http strait https://strait.link/mcp --header "Authorization: Bearer st_live_your_key"`.
-> It takes a secret key in the `Authorization` header (60 requests burst, then 1 a second, per key); OAuth sign-in is
-> not there yet. The engine serves it with this package's `createStraitServer()` (library entry, 0.3.0).
+> It takes a secret key in the `Authorization` header (60 requests burst, then 1 a second, per key). The engine serves
+> it with this package's `createStraitServer()` (library entry, 0.3.0).
+>
+> **Sign in instead of a header (OAuth, since 23 Dec 2026):** add `https://mcp.strait.link/mcp` by URL (claude.ai and
+> Claude Desktop connectors, ChatGPT, `claude mcp add --transport http strait https://mcp.strait.link/mcp` then `/mcp`).
+> The sign-in page asks for a secret key once; the connection can do what that key can, in its workspace. Deleting
+> the key disconnects it. Other tools: use the header.
 
 ## Tools
 

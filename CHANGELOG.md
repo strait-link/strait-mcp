@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Remote OAuth server live at `https://mcp.strait.link/mcp` (K095, ADR 0005; Worker `strait-mcp`, not an npm change).
+  Redirect URIs are an allow-list (claude.ai, claude.com, chatgpt.com, vscode.dev, insiders.vscode.dev, loopback), PKCE
+  S256 for every client, no unenforced OAuth scopes, per-address rate limit on `/register`, consent and `/token`, API
+  calls through a service binding to the edge. `scripts/oauth-e2e.mjs` proves the flow with the official MCP SDK client.
+
 ## 0.9.5 (22 Dec 2026)
 
 - Errors, prompts, tool descriptions, the remote consent page, skills, README and SECURITY.md name the V13 dashboard

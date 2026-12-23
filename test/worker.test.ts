@@ -308,3 +308,100 @@ describe('remote MCP worker', () => {
     });
   });
 });
+
+/**
+ * Audit 23 Dec (engine ADR 0305): calls through the STRAIT_EDGE binding carry no CF-Connecting-IP, so the engine saw
+ * one address for every MCP user and one caller's fake keys (20 failed-key 401s a minute per IP, then 429) locked all
+ * of them out. The Worker now passes its caller's address with the shared BINDING_AUTH secret, and limits /mcp per address.
+ */
+describe('remote MCP worker: each caller keeps its own address', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const BINDING_AUTH = 'binding-secret-for-tests-0123456789abcdef';
+  const call = (key: string, ip: string, extra: Record<string, string> = {}) =>
+    rpc({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'list_links', arguments: { limit: 1 } } }, { authorization: `Bearer ${key}`, 'mcp-protocol-version': '2025-06-18', 'cf-connecting-ip': ip, ...extra });
+
+  /** The edge + engine in one stub: the edge's binding check (ADR 0305) and the engine's per-IP failed-key limiter. */
+  function edgeAndEngine(goodKey: string) {
+    const seen: Headers[] = [];
+    const fails = new Map<string, number>();
+    const STRAIT_EDGE = {
+      fetch: async (_input: RequestInfo | URL, init?: RequestInit) => {
+        const h = new Headers(init?.headers);
+        seen.push(h);
+        const ip = h.get('x-strait-binding-auth') === BINDING_AUTH ? (h.get('x-strait-client-ip') ?? 'shared') : 'shared';
+        if ((fails.get(ip) ?? 0) >= 20) return Response.json({ error: 'rate_limited' }, { status: 429 });
+        if (h.get('authorization') !== `Bearer ${goodKey}`) {
+          fails.set(ip, (fails.get(ip) ?? 0) + 1);
+          return Response.json({ error: 'invalid key' }, { status: 401 });
+        }
+        return Response.json({ links: [], nextCursor: null });
+      },
+    };
+    return { STRAIT_EDGE, seen };
+  }
+  const isError = async (r: Response) => ((await r.json()) as any).result?.isError === true;
+
+  it('two callers through the binding: the one with a bad key is refused, the good one is unaffected', async () => {
+    const { STRAIT_EDGE } = edgeAndEngine('st_live_good_key');
+    const e = env({ STRAIT_EDGE, BINDING_AUTH } as never);
+    for (let i = 0; i < 25; i++) await worker.fetch(call(`st_live_fake_${i}`, '203.0.113.7'), e, ctx);
+    const good = await worker.fetch(call('st_live_good_key', '198.51.100.20'), e, ctx);
+    expect(good.status).toBe(200);
+    expect(await isError(good)).toBe(false);
+  });
+
+  it('control: without BINDING_AUTH the same bad caller locks the good one out (the bug)', async () => {
+    const { STRAIT_EDGE } = edgeAndEngine('st_live_good_key');
+    const e = env({ STRAIT_EDGE } as never);
+    for (let i = 0; i < 25; i++) await worker.fetch(call(`st_live_fake_${i}`, '203.0.113.7'), e, ctx);
+    expect(await isError(await worker.fetch(call('st_live_good_key', '198.51.100.20'), e, ctx))).toBe(true);
+  });
+
+  it("sends Cloudflare's address for the caller, never a header the caller sent", async () => {
+    const { STRAIT_EDGE, seen } = edgeAndEngine('st_live_good_key');
+    await worker.fetch(call('st_live_good_key', '198.51.100.20', { 'x-strait-client-ip': '10.9.9.9', 'x-strait-binding-auth': 'x' }), env({ STRAIT_EDGE, BINDING_AUTH } as never), ctx);
+    expect(seen.at(-1)!.get('x-strait-client-ip')).toBe('198.51.100.20');
+    expect(seen.at(-1)!.get('x-strait-binding-auth')).toBe(BINDING_AUTH);
+  });
+
+  it('never sends the secret over plain fetch (no binding), nor the address without the secret', async () => {
+    const sent: Headers[] = [];
+    vi.stubGlobal('fetch', async (_input: RequestInfo | URL, init?: RequestInit) => (sent.push(new Headers(init?.headers)), Response.json({ links: [], nextCursor: null })));
+    await worker.fetch(call('st_live_good_key', '198.51.100.20'), env({ BINDING_AUTH } as never), ctx);
+    expect(sent.at(-1)!.get('x-strait-binding-auth')).toBeNull();
+    expect(sent.at(-1)!.get('x-strait-client-ip')).toBeNull();
+    const { STRAIT_EDGE, seen } = edgeAndEngine('st_live_good_key');
+    await worker.fetch(call('st_live_good_key', '198.51.100.20'), env({ STRAIT_EDGE } as never), ctx);
+    expect(seen.at(-1)!.get('x-strait-client-ip')).toBeNull();
+    expect(seen.at(-1)!.get('x-strait-binding-auth')).toBeNull();
+  });
+
+  it('the consent form checks the pasted key as the person pasting it', async () => {
+    const { STRAIT_EDGE, seen } = edgeAndEngine('st_live_good_key');
+    const e = env({ STRAIT_EDGE, BINDING_AUTH } as never);
+    const reg = await worker.fetch(new Request('https://mcp.test/register', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client_name: 'T', redirect_uris: ['https://claude.ai/api/mcp/auth_callback'], token_endpoint_auth_method: 'none' }) }), e, ctx);
+    const id = ((await reg.json()) as { client_id: string }).client_id;
+    const url = `https://mcp.test/authorize?response_type=code&client_id=${encodeURIComponent(id)}&redirect_uri=${encodeURIComponent('https://claude.ai/api/mcp/auth_callback')}&state=s1&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256`;
+    const body = new URLSearchParams({ action: 'connect', secretKey: 'st_live_fake_consent' });
+    await worker.fetch(new Request(url, { method: 'POST', body, headers: { 'content-type': 'application/x-www-form-urlencoded', 'cf-connecting-ip': '203.0.113.8' } }), e, ctx);
+    expect(seen.at(-1)!.get('x-strait-client-ip')).toBe('203.0.113.8');
+  });
+
+  it('/mcp is limited per address (OAUTH_RATE), before any API call; another address goes on', async () => {
+    const counts = new Map<string, number>();
+    const OAUTH_RATE = { limit: async ({ key, delta = 1 }: { key: string; delta?: number }) => {
+      counts.set(key, (counts.get(key) ?? 0) + delta);
+      return { success: counts.get(key)! <= 120 };
+    } };
+    const { STRAIT_EDGE, seen } = edgeAndEngine('st_live_good_key');
+    const e = env({ STRAIT_EDGE, BINDING_AUTH, OAUTH_RATE } as never);
+    for (let i = 0; i < 120; i++) await worker.fetch(call('st_live_good_key', '203.0.113.7'), e, ctx);
+    const calls = seen.length;
+    const limited = await worker.fetch(call('st_live_good_key', '203.0.113.7'), e, ctx);
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get('retry-after')).toBe('60');
+    expect(seen.length).toBe(calls);
+    expect([...counts.keys()]).toEqual(['/mcp:203.0.113.7']);
+    expect((await worker.fetch(call('st_live_good_key', '198.51.100.20'), e, ctx)).status).toBe(200);
+  });
+});

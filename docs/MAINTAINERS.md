@@ -80,6 +80,13 @@ connect by URL (claude.ai connectors, ChatGPT, Claude Code `/mcp`). Decision rec
   - Access tokens last 1 hour; refresh tokens 30 days. Deleting the key in the dashboard ends the connection.
   - Rate limit per address (binding `OAUTH_RATE`, before any KV write): `/register` and consent POSTs 20 a minute,
     `/token` 120 (claude.ai and ChatGPT refresh many users from shared addresses). KV writes are shared with the edge.
+  - `/mcp` (both modes) counts 1 against the same `OAUTH_RATE`: 120 requests a minute per address and location.
+- **Caller address to the engine** (engine ADR 0305): calls through the `STRAIT_EDGE` binding carry no
+  CF-Connecting-IP, so the Worker adds `X-Strait-Client-Ip` (its caller's CF-Connecting-IP) and
+  `X-Strait-Binding-Auth` (secret `BINDING_AUTH`, the same value as on `strait-edge`). The edge trusts the address only
+  on binding requests with that secret. Without it every MCP user shares one address in the engine's failed-key
+  limiter, and one bad key locks all of them out. Set once: `openssl rand -hex 32`, then
+  `$W secret put BINDING_AUTH --env production` here and `wrangler secret put BINDING_AUTH` in `redirect-engine/edge`.
   - Later: replace the paste-a-key page with dashboard sign-in that mints a scoped key.
 - **`/healthz`** returns `{ ok, service, version, mcp }` with no upstream call, for the post-deploy check.
 - The handle `mcp` is reserved (engine migration 0296), so no workspace's links can sit under this domain.

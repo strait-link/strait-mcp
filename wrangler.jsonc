@@ -67,7 +67,8 @@
       "kv_namespaces": [
         { "binding": "OAUTH_KV", "id": "5e03aabd2c6c4ee8b1460253aaa03e49" }
       ],
-      // OAuth writes per address and location: /register and consent count 6 (20 a minute), /token 1 (120). KV writes are shared with the edge.
+      // OAuth writes per address and location: /register and consent count 6 (20 a minute), /token 1 (120), /mcp 1 (120). KV writes are shared with the edge.
+      // Secret BINDING_AUTH (= strait-edge's BINDING_AUTH, engine ADR 0305): calls through STRAIT_EDGE carry the caller's address.
       "ratelimits": [
         { "name": "OAUTH_RATE", "namespace_id": "9501", "simple": { "limit": 120, "period": 60 } }
       ],

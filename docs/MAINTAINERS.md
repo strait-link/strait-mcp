@@ -103,7 +103,8 @@ $W deploy --env preview --message "preview <sha>"
 #    prove it: the OAuth end-to-end script `BASE=https://strait-mcp-preview.straitlink.workers.dev STRAIT_KEY=… node scripts/oauth-e2e.mjs` (22 checks, official MCP SDK client)
 # 2. Production. Before the first deploy, apply engine migration 0296 (reserves the handle `mcp`).
 #    The Custom Domain creates the mcp.strait.link DNS record (proxied, Worker-owned) and its certificate;
-#    no manual DNS step. It wins over the *.strait.link wildcard that the edge serves.
+#    no manual DNS step. The route mcp.strait.link/* is what beats the edge's *.strait.link/* and */* routes
+#    (routes win over Custom Domains; the most specific route wins).
 $W deploy --env production --message "main <sha>; rollback <previous version id or 'delete custom domain'>"
 # 3. Check it
 curl -s https://mcp.strait.link/healthz                                     # {"ok":true,...}
@@ -116,6 +117,7 @@ claude mcp add --transport http strait https://mcp.strait.link/mcp          # th
 Rollback, fastest first:
 1. `$W rollback <previous version id> --env production` (a code problem; `$W deployments list --env production`).
 2. Switch it off: `REMOTE_MCP` to `"off"` in `env.production.vars` and deploy again (every route answers 404).
-3. Remove it from the domain: Cloudflare dashboard → Workers → strait-mcp → Settings → Domains → remove
-   `mcp.strait.link` (the record goes; `mcp.strait.link` falls back to the edge wildcard, a 404 page).
+3. Hand the hostname back to the edge: Cloudflare dashboard → Workers → strait-mcp → Settings → Domains & Routes →
+   remove the route `mcp.strait.link/*` (the edge wildcard serves it again at once) and the Custom Domain
+   `mcp.strait.link` (its DNS record goes; the `*.strait.link` wildcard record covers it).
 Revoking the secret key a user pasted cuts that connection off at the API.

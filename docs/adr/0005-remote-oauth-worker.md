@@ -46,8 +46,9 @@ Reuse: the provider library, `createStraitServer()` (same tools as npm and hoste
   from a few shared addresses. Refused registrations write nothing. A refresh loop by a key holder is bounded the same way.
 
 ## Architecture
-- Separate Worker `strait-mcp`, Custom Domain `mcp.strait.link` (wins over the `*.strait.link` wildcard the edge
-  serves). The handle `mcp` is reserved so no workspace can be shadowed (engine migration 0296, dashboard copy).
+- Separate Worker `strait-mcp`: Custom Domain `mcp.strait.link` (DNS record + certificate) plus the route
+  `mcp.strait.link/*`, because the edge's `*.strait.link/*` and `*/*` routes win over a Custom Domain and only a more
+  specific route beats them. The handle `mcp` is reserved so no workspace can be shadowed (engine migration 0296, dashboard copy).
 - Failure modes: KV down → OAuth fails, bearer-key mode keeps working; engine down → tools fail as on npm. No effect on
   redirects. Rollback = previous Worker version, or `REMOTE_MCP=off` (404 everywhere).
 - Scale: one KV read per MCP request plus the API call; fine far past 10M taps a month (taps do not touch it).

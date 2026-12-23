@@ -47,9 +47,11 @@
       "name": "strait-mcp",
       "workers_dev": false,
       "preview_urls": false,
-      // A Custom Domain: Cloudflare creates the DNS record and certificate for mcp.strait.link on the strait.link zone.
+      // The Custom Domain makes the DNS record and certificate for mcp.strait.link. The route is needed too: the edge's
+      // *.strait.link/* and */* routes win over a Custom Domain, and a more specific route wins over them.
       "routes": [
-        { "pattern": "mcp.strait.link", "custom_domain": true }
+        { "pattern": "mcp.strait.link", "custom_domain": true },
+        { "pattern": "mcp.strait.link/*", "zone_name": "strait.link" }
       ],
       "vars": {
         "REMOTE_MCP": "on",

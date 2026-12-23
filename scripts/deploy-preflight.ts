@@ -41,6 +41,8 @@ export function checkDeployConfig(cfg: Json, { forDeploy }: { forDeploy: boolean
   if (prod.preview_urls !== false) out.push('env.production.preview_urls must be false.');
   const routes = (prod.routes ?? []) as Json[];
   if (!routes.some((r) => r.pattern === 'mcp.strait.link' && r.custom_domain === true)) out.push('env.production.routes needs { "pattern": "mcp.strait.link", "custom_domain": true }.');
+  // The edge Worker's *.strait.link/* and */* routes win over a Custom Domain; only a more specific route beats them.
+  if (!routes.some((r) => r.pattern === 'mcp.strait.link/*' && r.zone_name === 'strait.link')) out.push('env.production.routes needs { "pattern": "mcp.strait.link/*", "zone_name": "strait.link" } (the edge wildcard route wins otherwise).');
   const kv = ((prod.kv_namespaces ?? []) as Json[]).find((k) => k.binding === 'OAUTH_KV');
   if (!((prod.ratelimits ?? []) as Json[]).some((r) => r.name === 'OAUTH_RATE')) out.push('env.production.ratelimits needs the OAUTH_RATE binding (KV writes are shared with the edge).');
   const preview = ((cfg.env ?? {}) as Json).preview as Json | undefined;

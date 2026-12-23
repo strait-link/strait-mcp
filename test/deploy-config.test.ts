@@ -28,7 +28,10 @@ describe('wrangler.jsonc (remote MCP deploy config)', () => {
     expect(cfg.vars).toMatchObject({ REMOTE_MCP: 'off' });
     const prod = (cfg.env as any).production; // eslint-disable-line @typescript-eslint/no-explicit-any
     expect(prod.vars).toMatchObject({ REMOTE_MCP: 'on', MCP_ORIGIN: 'https://mcp.strait.link' });
-    expect(prod.routes).toEqual([{ pattern: 'mcp.strait.link', custom_domain: true }]);
+    expect(prod.routes).toEqual([
+      { pattern: 'mcp.strait.link', custom_domain: true },
+      { pattern: 'mcp.strait.link/*', zone_name: 'strait.link' },
+    ]);
   });
 
   it('flags the unsafe changes', () => {
@@ -41,5 +44,8 @@ describe('wrangler.jsonc (remote MCP deploy config)', () => {
     const noRoute = clone();
     noRoute.env.production.routes = [];
     expect(checkDeployConfig(noRoute, { forDeploy: false }).join(' ')).toMatch(/mcp\.strait\.link/);
+    const domainOnly = clone();
+    domainOnly.env.production.routes = [{ pattern: 'mcp.strait.link', custom_domain: true }];
+    expect(checkDeployConfig(domainOnly, { forDeploy: false }).join(' ')).toMatch(/edge wildcard route/);
   });
 });

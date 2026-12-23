@@ -71,8 +71,8 @@ const PAGE_HEADERS = {
   'cache-control': 'no-store',
 };
 
-const PAGE_STYLE = `body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 16px;color:#070A10;background:#fff}
-@media (prefers-color-scheme:dark){body{color:#F3F5F8;background:#0A0E15}input{background:#151B26;color:#F3F5F8}}
+const PAGE_STYLE = `:root{color-scheme:light dark}body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 16px;color:#070A10;background:#fff}
+@media (prefers-color-scheme:dark){body{color:#F3F5F8;background:#0A0E15}input{background:#151B26;color:#F3F5F8}a{color:#FF9A57}.err{color:#FF8A80}}
 input{width:100%;padding:.6rem;font:inherit;border:1px solid #888;border-radius:6px;box-sizing:border-box}
 button{margin-top:1rem;margin-right:.5rem;padding:.6rem 1.2rem;font:inherit;border:0;border-radius:6px;background:#FF6A13;color:#070A10;font-weight:600}
 button.secondary{background:transparent;color:inherit;border:1px solid #888}

@@ -1,5 +1,5 @@
 // Remote Strait MCP server (OAuth + bearer key) at https://mcp.strait.link. ADR docs/adr/0005-remote-oauth-worker.md.
-// Deploy, DNS and rollback steps: docs/DEPLOY-REMOTE.md.
+// Deploy, DNS and rollback steps: docs/MAINTAINERS.md → "Deploy (preview first, then mcp.strait.link)".
 // Check without deploying: npm run deploy:check   (wrangler dry run of the production env)
 //
 // Three configs in one file:

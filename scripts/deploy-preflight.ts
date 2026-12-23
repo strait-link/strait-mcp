@@ -42,6 +42,14 @@ export function checkDeployConfig(cfg: Json, { forDeploy }: { forDeploy: boolean
   const routes = (prod.routes ?? []) as Json[];
   if (!routes.some((r) => r.pattern === 'mcp.strait.link' && r.custom_domain === true)) out.push('env.production.routes needs { "pattern": "mcp.strait.link", "custom_domain": true }.');
   const kv = ((prod.kv_namespaces ?? []) as Json[]).find((k) => k.binding === 'OAUTH_KV');
+  if (!((prod.ratelimits ?? []) as Json[]).some((r) => r.name === 'OAUTH_RATE')) out.push('env.production.ratelimits needs the OAUTH_RATE binding (KV writes are shared with the edge).');
+  const preview = ((cfg.env ?? {}) as Json).preview as Json | undefined;
+  if (preview) {
+    if (preview.name === 'strait-mcp') out.push('env.preview.name must not be "strait-mcp" (it would replace production).');
+    if (JSON.stringify(preview.routes ?? []).includes('mcp.strait.link')) out.push('env.preview must not route mcp.strait.link.');
+    const pkv = ((preview.kv_namespaces ?? []) as Json[]).find((k) => k.binding === 'OAUTH_KV');
+    if (kv && pkv && pkv.id === kv.id) out.push('env.preview must use its own OAUTH_KV namespace, not production\'s.');
+  }
   if (!kv) out.push('env.production.kv_namespaces needs the OAUTH_KV binding.');
   else if (forDeploy && (typeof kv.id !== 'string' || PLACEHOLDER.test(kv.id) || !/^[0-9a-f]{32}$/.test(kv.id))) {
     out.push('env.production OAUTH_KV id is still a placeholder: run `npx wrangler@4 kv namespace create OAUTH_KV --env production` and paste the 32-character id.');

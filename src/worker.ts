@@ -4,11 +4,12 @@
  *
  * Two ways in, both on POST /mcp (Streamable HTTP, stateless, JSON responses):
  *  1. Bearer-key mode: `Authorization: Bearer st_live_…` — a secret key, used as-is.
- *  2. OAuth (scaffold, @cloudflare/workers-oauth-provider): the client registers itself
- *     (/register), sends the user to /authorize, gets a token from /token. Today the consent
- *     page asks the user to paste a secret key, which is verified against the API and kept
- *     encrypted in the grant (the provider encrypts props with the token). Replacing that
- *     page with a dashboard sign-in that mints a scoped key is the next step.
+ *  2. OAuth (@cloudflare/workers-oauth-provider): the client registers itself (/register),
+ *     sends the user to /authorize, gets a token from /token (which also revokes, RFC 7009).
+ *     The consent page asks the user to paste a secret key, which is verified against the API
+ *     and kept encrypted in the grant (the provider encrypts props with the token). The token
+ *     can do exactly what that key can (its workspace, its access); deleting the key in the
+ *     dashboard ends every connection made with it. ADR docs/adr/0005-remote-oauth-worker.md.
  */
 import { AuthorizationError, OAuthProvider, authorizationErrorRedirect, type OAuthHelpers } from '@cloudflare/workers-oauth-provider';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
@@ -22,6 +23,8 @@ export interface Env {
   /** This server's public origin (RFC 9728 resource id = <origin>/mcp). Default https://mcp.strait.link. */
   MCP_ORIGIN?: string;
   OAUTH_KV: KVNamespace;
+  /** Per-address limit on the OAuth writes (/register, /token, consent POST). Missing in tests and local dev. */
+  OAUTH_RATE?: { limit(o: { key: string }): Promise<{ success: boolean }> };
   /** Injected by OAuthProvider. */
   OAUTH_PROVIDER: OAuthHelpers;
 }
@@ -89,8 +92,8 @@ export function consentPage(clientName: string, redirectUri: string, error?: str
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Connect Strait</title><style>${PAGE_STYLE}</style></head><body>
 <h1>Connect ${esc(clientName)} to Strait</h1>
-<p>${esc(clientName)} will be able to create and update links and read analytics in your workspace.</p>
-<p>Paste a secret key from <a href="https://app.straitlink.in/dev/keys" target="_blank" rel="noopener">Dashboard → Developer page → Keys</a> (it starts with <code>st_live_</code>). Create a separate key for this connection so you can revoke it on its own. It is checked with Strait and stored encrypted with this connection.</p>
+<p>${esc(clientName)} will be able to do what the key you paste can do, in that key's workspace only: a full key creates and changes links, a read-only key only reads.</p>
+<p>Paste a secret key from <a href="https://app.straitlink.in/dev/keys" target="_blank" rel="noopener">Dashboard → Developer page → Keys</a> (it starts with <code>st_live_</code>). Create a separate key for this connection: deleting that key later disconnects ${esc(clientName)} at once. It is checked with Strait and stored encrypted with this connection.</p>
 <p class="muted">After you connect, you go back to <strong>${esc(returnHost(redirectUri))}</strong>. Only continue if you started this from ${esc(clientName)}.</p>
 ${error ? `<p class="err" role="alert">${esc(error)}</p>` : ''}
 <form method="post"><label for="k">Secret key</label><input id="k" name="secretKey" type="password" autocomplete="off" required pattern="st_(live|test)_.+">
@@ -128,6 +131,9 @@ const defaultHandler = {
       }
       throw err;
     }
+    if (!allowedRedirect(authReq.redirectUri)) return errorPage('This app may not receive a Strait sign-in code at that address.');
+    // OAuth 2.1 and MCP: PKCE for every client, not only public ones (the provider allows S256 only).
+    if (!authReq.codeChallenge) return Response.redirect(authorizationErrorRedirect(authReq, 'invalid_request', 'PKCE (S256) is required.'), 302);
     const client = await env.OAUTH_PROVIDER.lookupClient(authReq.clientId);
     const clientName = client?.clientName || 'This app';
     if (request.method === 'GET') return consentPage(clientName, authReq.redirectUri);
@@ -147,16 +153,48 @@ const defaultHandler = {
       request: authReq,
       userId: await keyUserId(secretKey),
       metadata: { label: clientName },
-      scope: authReq.scope,
+      scope: [],
       props: { secretKey } satisfies GrantProps,
     });
     return Response.redirect(redirectTo, 302);
   },
 };
 
+/**
+ * Where an authorization code may be sent: https to these AI tools, or http/https on this
+ * machine (CLI and desktop tools listen on a loopback port). Anything else could be a page that
+ * phishes a key under a familiar client name, so it is refused at /register and at /authorize.
+ * Add a tool here when it asks (support@straitlink.in); bearer-key mode works for every tool.
+ */
+export const REDIRECT_HOSTS = ['claude.ai', 'claude.com', 'chatgpt.com', 'vscode.dev', 'insiders.vscode.dev'];
+const LOOPBACK = ['localhost', '127.0.0.1', '[::1]'];
+
+export function allowedRedirect(uri: string): boolean {
+  let u: URL;
+  try {
+    u = new URL(uri);
+  } catch {
+    return false;
+  }
+  if (u.username || u.password || u.hash) return false;
+  if (u.protocol === 'https:' && REDIRECT_HOSTS.includes(u.hostname)) return true;
+  return (u.protocol === 'http:' || u.protocol === 'https:') && LOOPBACK.includes(u.hostname);
+}
+
+/** RFC 7591 hook: every redirect URI must pass allowedRedirect. */
+function checkRegistration({ clientMetadata }: { clientMetadata: Record<string, unknown> }) {
+  const uris = Array.isArray(clientMetadata.redirect_uris) ? clientMetadata.redirect_uris : [];
+  const bad = uris.find((u) => typeof u !== 'string' || !allowedRedirect(u));
+  if (bad === undefined) return undefined;
+  return { code: 'invalid_redirect_uri', description: `Strait sends sign-in codes only to ${REDIRECT_HOSTS.join(', ')} or this machine (localhost). Use a secret key in the Authorization header instead, or ask support@straitlink.in to add your tool.` };
+}
+
 /** Token lifetimes: short access tokens, refresh for 30 days (then the user connects again). */
 export const ACCESS_TOKEN_TTL = 60 * 60;
 export const REFRESH_TOKEN_TTL = 30 * 24 * 60 * 60;
+
+/** The OAuth endpoints that write to KV (which is shared with the rest of the account). */
+const OAUTH_WRITES = ['/register', '/token', '/authorize'];
 
 const providers = new Map<string, OAuthProvider<Env>>();
 function providerFor(origin: string): OAuthProvider<Env> {
@@ -169,7 +207,8 @@ function providerFor(origin: string): OAuthProvider<Env> {
       authorizeEndpoint: '/authorize',
       tokenEndpoint: '/token',
       clientRegistrationEndpoint: '/register',
-      scopesSupported: ['links', 'analytics'],
+      // No OAuth scopes: the pasted key's own access (full, links only, read only) is what the token can do.
+      clientRegistrationCallback: checkRegistration,
       accessTokenTTL: ACCESS_TOKEN_TTL,
       refreshTokenTTL: REFRESH_TOKEN_TTL,
       resourceMetadata: { resource: `${origin}/mcp`, authorization_servers: [origin], resource_name: 'Strait' },
@@ -183,6 +222,12 @@ export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     if (env.REMOTE_MCP !== 'on') return new Response('Not found', { status: 404 });
     const url = new URL(request.url);
+    if (env.OAUTH_RATE && request.method === 'POST' && OAUTH_WRITES.includes(url.pathname)) {
+      const ip = request.headers.get('cf-connecting-ip') ?? 'unknown';
+      if (!(await env.OAUTH_RATE.limit({ key: `${url.pathname}:${ip}` })).success) {
+        return Response.json({ error: 'slow_down', error_description: 'Too many requests. Wait a minute and try again.' }, { status: 429, headers: { 'retry-after': '60' } });
+      }
+    }
     const bearer = request.headers.get('authorization')?.match(/^Bearer\s+(\S+)$/i)?.[1];
     if (url.pathname === '/mcp' && bearer && isSecretKey(bearer)) return handleMcp(request, bearer, env);
     return providerFor((env.MCP_ORIGIN ?? 'https://mcp.strait.link').replace(/\/+$/, '')).fetch(request, env, ctx);

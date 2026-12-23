@@ -5,7 +5,7 @@
  * bearer-key mode and that the OAuth endpoints are wired.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import worker, { type Env } from '../src/worker.js';
+import worker, { CLIENT_REGISTRATION_TTL, type Env } from '../src/worker.js';
 
 class MemoryKV {
   private m = new Map<string, string>();
@@ -87,6 +87,22 @@ describe('remote MCP worker', () => {
     expect(names).not.toContain('remove_domain');
   });
 
+  it('with the STRAIT_EDGE service binding, API calls go through it (same-zone fetch cannot reach the edge route)', async () => {
+    const viaBinding: string[] = [];
+    vi.stubGlobal('fetch', async () => {
+      throw new Error('global fetch must not be used when STRAIT_EDGE is bound');
+    });
+    const STRAIT_EDGE = { fetch: async (input: RequestInfo | URL) => (viaBinding.push(new URL(String(input instanceof Request ? input.url : input)).pathname), Response.json({ links: [], nextCursor: null })) };
+    const r = await worker.fetch(
+      rpc({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'list_links', arguments: { limit: 1 } } }, { authorization: 'Bearer st_live_test_binding', 'mcp-protocol-version': '2025-06-18' }),
+      env({ STRAIT_EDGE } as never),
+      ctx,
+    );
+    expect(r.status).toBe(200);
+    expect(((await r.json()) as any).result.isError).toBeFalsy();
+    expect(viaBinding).toEqual(['/v1/links']);
+  });
+
   it('a publishable key is not a bearer key: it goes to OAuth, which refuses it', async () => {
     const r = await worker.fetch(rpc({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, { authorization: 'Bearer st_pub_live_nope' }), env(), ctx);
     expect(r.status).toBe(401);
@@ -105,6 +121,9 @@ describe('remote MCP worker', () => {
     expect(meta.authorization_endpoint).toMatch(/\/authorize$/);
     expect(meta.token_endpoint).toMatch(/\/token$/);
     expect(meta.registration_endpoint).toMatch(/\/register$/);
+    expect(meta.revocation_endpoint).toMatch(/\/token$/);
+    expect(meta.code_challenge_methods_supported).toEqual(['S256']);
+    expect(meta.scopes_supported ?? []).toEqual([]);
     const pr = await worker.fetch(new Request('https://mcp.test/.well-known/oauth-protected-resource/mcp'), env(), ctx);
     expect(pr.status).toBe(200);
     expect(((await pr.json()) as { resource: string }).resource).toBe('https://mcp.test/mcp');
@@ -117,17 +136,15 @@ describe('remote MCP worker', () => {
   });
 
   describe('OAuth consent page', () => {
-    const redirect = 'https://client.example/callback';
+    const redirect = 'https://claude.ai/api/mcp/auth_callback';
+    const registerReq = (redirectUris: string[], authMethod = 'none') =>
+      new Request('https://mcp.test/register', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ client_name: 'Test <Client>', redirect_uris: redirectUris, token_endpoint_auth_method: authMethod }),
+      });
     async function register(e: Env) {
-      const r = await worker.fetch(
-        new Request('https://mcp.test/register', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ client_name: 'Test <Client>', redirect_uris: [redirect], token_endpoint_auth_method: 'none' }),
-        }),
-        e,
-        ctx,
-      );
+      const r = await worker.fetch(registerReq([redirect]), e, ctx);
       expect(r.status).toBe(201);
       return ((await r.json()) as { client_id: string }).client_id;
     }
@@ -142,9 +159,11 @@ describe('remote MCP worker', () => {
       expect(r.status).toBe(200);
       const html = await r.text();
       expect(html).toContain('Connect Test &lt;Client&gt; to Strait');
-      expect(html).toContain('<strong>client.example</strong>');
+      expect(html).toContain('<strong>claude.ai</strong>');
       expect(r.headers.get('x-frame-options')).toBe('DENY');
       expect(r.headers.get('content-security-policy')).toMatch(/frame-ancestors 'none'/);
+      // Chrome checks form-action on the 302 after the POST too: the callback origin must be listed, nothing wider.
+      expect(r.headers.get('content-security-policy')).toMatch(/form-action 'self' https:\/\/claude\.ai;/);
       expect(r.headers.get('cache-control')).toBe('no-store');
     });
 
@@ -155,6 +174,66 @@ describe('remote MCP worker', () => {
       expect(r.status).toBe(400);
       expect(r.headers.get('location')).toBeNull();
       expect(await r.text()).toMatch(/not valid/);
+    });
+
+    it('registration: only AI-tool https hosts and this machine (loopback) may receive a code', async () => {
+      for (const ok of [[redirect], ['https://claude.com/api/mcp/auth_callback'], ['https://chatgpt.com/connector_platform_oauth_redirect'], ['https://vscode.dev/redirect'], ['http://127.0.0.1:33418/callback'], ['http://localhost:6274/oauth/callback']]) {
+        expect((await worker.fetch(registerReq(ok), env(), ctx)).status, ok[0]).toBe(201);
+      }
+      // Host alone is not enough: a custom GPT or another connector on the same host would receive the code.
+      for (const bad of [['https://evil.example/cb'], [redirect, 'https://evil.example/cb'], ['https://claude.ai.evil.example/cb'], ['https://user@claude.ai/cb'],
+        ['https://chatgpt.com/aip/g-123/oauth/callback'], ['https://chatgpt.com/connector/oauth/abc'], ['https://claude.ai/other'], [`${redirect}?x=1`], ['https://vscode.dev/redirect/x']]) {
+        const r = await worker.fetch(registerReq(bad), env(), ctx);
+        expect(r.status, bad.join(' ')).toBe(400);
+        // The provider itself refuses some (user@host) as invalid_client_metadata; ours answer invalid_redirect_uri.
+        expect(((await r.json()) as { error: string }).error).toMatch(/^invalid_(redirect_uri|client_metadata)$/);
+      }
+    });
+
+    it('PKCE (S256) is required even for a confidential client', async () => {
+      const e = env();
+      const reg = await worker.fetch(registerReq([redirect], 'client_secret_basic'), e, ctx);
+      expect(reg.status).toBe(201);
+      const id = ((await reg.json()) as { client_id: string }).client_id;
+      const noPkce = `https://mcp.test/authorize?response_type=code&client_id=${encodeURIComponent(id)}&redirect_uri=${encodeURIComponent(redirect)}&state=s2`;
+      const r = await worker.fetch(new Request(noPkce), e, ctx);
+      expect(r.status).toBe(302);
+      const loc = new URL(r.headers.get('location')!);
+      expect(loc.searchParams.get('error')).toBe('invalid_request');
+      expect(loc.searchParams.get('state')).toBe('s2');
+    });
+
+    it('registration: a global cap across addresses, and registered clients expire after 31 days', async () => {
+      const keys: string[] = [];
+      const OAUTH_RATE = { limit: async ({ key, delta }: { key: string; delta?: number }) => (keys.push(`${key} ${delta}`), { success: !key.endsWith(':all') }) };
+      const puts: { key: string; ttl?: number }[] = [];
+      const kv = new MemoryKV();
+      const put = kv.put.bind(kv);
+      (kv as any).put = async (k: string, v: string, o?: { expirationTtl?: number }) => (puts.push({ key: k, ttl: o?.expirationTtl }), put(k, v));
+      const blocked = await worker.fetch(registerReq([redirect]), env({ OAUTH_KV: kv as never, OAUTH_RATE } as never), ctx);
+      expect(blocked.status).toBe(429);
+      expect(keys).toEqual([expect.stringMatching(/^\/register:\S+ 6$/), '/register:all 12']);
+      expect(puts).toEqual([]);
+      const ok = await worker.fetch(registerReq([redirect]), env({ OAUTH_KV: kv as never }), ctx);
+      expect(ok.status).toBe(201);
+      expect(puts.find((p) => p.key.startsWith('client:'))?.ttl).toBe(CLIENT_REGISTRATION_TTL);
+      expect(CLIENT_REGISTRATION_TTL).toBe(31 * 24 * 60 * 60);
+    });
+
+    it('rate limit: OAuth writes from one address stop with 429 before touching KV', async () => {
+      const kv = new MemoryKV();
+      const keys: string[] = [];
+      const OAUTH_RATE = { limit: async ({ key, delta }: { key: string; delta?: number }) => (keys.push(`${key} ${delta}`), { success: false }) };
+      const r = await worker.fetch(registerReq([redirect]), env({ OAUTH_KV: kv as never, OAUTH_RATE } as never), ctx);
+      expect(r.status).toBe(429);
+      expect(kv.values()).toEqual([]);
+      expect(keys[0]).toMatch(/^\/register:\S+ 6$/);
+      // /token counts 1: AI tools refresh many users' tokens from a few shared addresses
+      await worker.fetch(new Request('https://mcp.test/token', { method: 'POST', body: '' }), env({ OAUTH_RATE } as never), ctx);
+      expect(keys[1]).toMatch(/^\/token:\S+ 1$/);
+      // GETs (consent page, metadata) are not counted
+      await worker.fetch(new Request('https://mcp.test/.well-known/oauth-authorization-server'), env({ OAUTH_RATE } as never), ctx);
+      expect(keys).toHaveLength(2);
     });
 
     it('an unknown client gets an error page', async () => {

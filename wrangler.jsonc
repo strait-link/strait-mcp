@@ -1,9 +1,10 @@
-// Remote Strait MCP server at https://mcp.strait.link. BUILT, NOT DEPLOYED.
-// Deploy steps (founder only; agents never deploy): README.md → "Deploy the remote server".
+// Remote Strait MCP server (OAuth + bearer key) at https://mcp.strait.link. ADR docs/adr/0005-remote-oauth-worker.md.
+// Deploy, DNS and rollback steps: docs/MAINTAINERS.md → "Deploy (preview first, then mcp.strait.link)".
 // Check without deploying: npm run deploy:check   (wrangler dry run of the production env)
 //
-// Two configs in one file:
+// Three configs in one file:
 //  - top level  = local `npx wrangler@4 dev` only. The server stays off (404) unless .dev.vars sets REMOTE_MCP=on.
+//  - env.preview = strait-mcp-preview.straitlink.workers.dev, its own KV, for proof before production.
 //  - env.production = mcp.strait.link, deployed with `npx wrangler@4 deploy --env production`.
 // Keep comments on their own lines: test/deploy-config.test.ts reads this file.
 {
@@ -23,24 +24,52 @@
     { "binding": "OAUTH_KV", "id": "local-dev-oauth-kv" }
   ],
   "env": {
+    "preview": {
+      // A separate Worker and KV namespace: nothing here touches production OAuth data.
+      "name": "strait-mcp-preview",
+      "workers_dev": true,
+      "preview_urls": false,
+      "vars": {
+        "REMOTE_MCP": "on",
+        "STRAIT_API_URL": "https://strait.link",
+        "MCP_ORIGIN": "https://strait-mcp-preview.straitlink.workers.dev"
+      },
+      "kv_namespaces": [
+        { "binding": "OAUTH_KV", "id": "fe99814ca43b48009ce8a9faade0cc61" }
+      ],
+      "ratelimits": [
+        { "name": "OAUTH_RATE", "namespace_id": "9502", "simple": { "limit": 120, "period": 60 } }
+      ],
+      "observability": { "enabled": true, "head_sampling_rate": 1 }
+    },
     "production": {
       // Same Worker name as the top level, so the deployed script is "strait-mcp" (not "strait-mcp-production").
       "name": "strait-mcp",
       "workers_dev": false,
       "preview_urls": false,
-      // A Custom Domain: Cloudflare creates the DNS record and certificate for mcp.strait.link on the strait.link zone.
+      // The Custom Domain makes the DNS record and certificate for mcp.strait.link. The route is needed too: the edge's
+      // *.strait.link/* and */* routes win over a Custom Domain, and a more specific route wins over them.
       "routes": [
-        { "pattern": "mcp.strait.link", "custom_domain": true }
+        { "pattern": "mcp.strait.link", "custom_domain": true },
+        { "pattern": "mcp.strait.link/*", "zone_name": "strait.link" }
       ],
       "vars": {
         "REMOTE_MCP": "on",
         "STRAIT_API_URL": "https://strait.link",
         "MCP_ORIGIN": "https://mcp.strait.link"
       },
+      // API calls reach strait.link through the edge Worker: same-zone fetch() cannot reach a Worker route.
+      "services": [
+        { "binding": "STRAIT_EDGE", "service": "strait-edge" }
+      ],
       // OAuth clients, grants and tokens (the provider encrypts grant props with the token).
-      // Create it once with `npx wrangler@4 kv namespace create OAUTH_KV --env production` and paste the id here.
+      // Namespace "strait-mcp-production-OAUTH_KV", created 23 Dec 2026.
       "kv_namespaces": [
-        { "binding": "OAUTH_KV", "id": "REPLACE_WITH_PRODUCTION_KV_NAMESPACE_ID" }
+        { "binding": "OAUTH_KV", "id": "5e03aabd2c6c4ee8b1460253aaa03e49" }
+      ],
+      // OAuth writes per address and location: /register and consent count 6 (20 a minute), /token 1 (120). KV writes are shared with the edge.
+      "ratelimits": [
+        { "name": "OAUTH_RATE", "namespace_id": "9501", "simple": { "limit": 120, "period": 60 } }
       ],
       // Request logs in the Cloudflare dashboard. The Worker never logs keys or tokens.
       "observability": { "enabled": true, "head_sampling_rate": 1 }

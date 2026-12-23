@@ -41,7 +41,18 @@ export function checkDeployConfig(cfg: Json, { forDeploy }: { forDeploy: boolean
   if (prod.preview_urls !== false) out.push('env.production.preview_urls must be false.');
   const routes = (prod.routes ?? []) as Json[];
   if (!routes.some((r) => r.pattern === 'mcp.strait.link' && r.custom_domain === true)) out.push('env.production.routes needs { "pattern": "mcp.strait.link", "custom_domain": true }.');
+  // The edge Worker's *.strait.link/* and */* routes win over a Custom Domain; only a more specific route beats them.
+  if (!routes.some((r) => r.pattern === 'mcp.strait.link/*' && r.zone_name === 'strait.link')) out.push('env.production.routes needs { "pattern": "mcp.strait.link/*", "zone_name": "strait.link" } (the edge wildcard route wins otherwise).');
   const kv = ((prod.kv_namespaces ?? []) as Json[]).find((k) => k.binding === 'OAUTH_KV');
+  if (!((prod.ratelimits ?? []) as Json[]).some((r) => r.name === 'OAUTH_RATE')) out.push('env.production.ratelimits needs the OAUTH_RATE binding (KV writes are shared with the edge).');
+  if (!((prod.services ?? []) as Json[]).some((s) => s.binding === 'STRAIT_EDGE' && s.service === 'strait-edge')) out.push('env.production.services needs { "binding": "STRAIT_EDGE", "service": "strait-edge" } (same-zone fetch to strait.link gets 522).');
+  const preview = ((cfg.env ?? {}) as Json).preview as Json | undefined;
+  if (preview) {
+    if (preview.name === 'strait-mcp') out.push('env.preview.name must not be "strait-mcp" (it would replace production).');
+    if (JSON.stringify(preview.routes ?? []).includes('mcp.strait.link')) out.push('env.preview must not route mcp.strait.link.');
+    const pkv = ((preview.kv_namespaces ?? []) as Json[]).find((k) => k.binding === 'OAUTH_KV');
+    if (kv && pkv && pkv.id === kv.id) out.push('env.preview must use its own OAUTH_KV namespace, not production\'s.');
+  }
   if (!kv) out.push('env.production.kv_namespaces needs the OAUTH_KV binding.');
   else if (forDeploy && (typeof kv.id !== 'string' || PLACEHOLDER.test(kv.id) || !/^[0-9a-f]{32}$/.test(kv.id))) {
     out.push('env.production OAUTH_KV id is still a placeholder: run `npx wrangler@4 kv namespace create OAUTH_KV --env production` and paste the 32-character id.');

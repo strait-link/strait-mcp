@@ -42,7 +42,7 @@ real MCP tools and prompts and link only real docs pages; `test/skills.test.ts` 
   `MCP_REGISTRY_PRIVATE_KEY` Actions secret of this repo. No DNS change and no personal login.
 - `remotes` lists the hosted server `https://strait.link/mcp` (Streamable HTTP, `Authorization: Bearer` secret key,
   live since 24 Oct 2026), and `repository` points at github.com/strait-link/strait-mcp. The OAuth Worker
-  (`mcp.strait.link`) is not listed until it is deployed.
+  (`mcp.strait.link`) is listed once it has run in production for a week.
 - **New version:** release it to npm first (release workflow), then run **Actions → MCP registry → Run workflow**.
   It checks `server.json` against `package.json`, the npm package and the registry schema, then logs in and publishes.
   Without the secret it only validates and stops.
@@ -51,24 +51,38 @@ real MCP tools and prompts and link only real docs pages; `test/skills.test.ts` 
   site's `lib/seo.mjs` and deploy the site); the secret is the hex private key,
   `openssl pkey -in key.pem -noout -text | grep -A3 "priv:" | tail -n +2 | tr -d ' :\n'`. Delete `key.pem` after.
 
-## OAuth remote server (built, not deployed)
+## OAuth remote server (mcp.strait.link, live since 23 Dec 2026)
 
-The hosted server above (`strait.link/mcp`) needs a key in a header. This Worker is the later, OAuth version.
+The hosted server above (`strait.link/mcp`) needs a key in a header. This Worker adds OAuth sign-in for clients that
+connect by URL (claude.ai connectors, ChatGPT, Claude Code `/mcp`). Decision record: `docs/adr/0005-remote-oauth-worker.md`.
 
 `src/worker.ts` is a Cloudflare Worker serving MCP over Streamable HTTP at `https://mcp.strait.link/mcp`. It answers
-404 everywhere unless `REMOTE_MCP=on` (only `env.production` in `wrangler.jsonc` turns it on).
+404 everywhere unless `REMOTE_MCP=on` (only `env.preview` and `env.production` in `wrangler.jsonc` turn it on).
 
 - **Bearer-key mode:** `Authorization: Bearer st_live_…` on `/mcp`, for clients that take a header.
-- **OAuth** (`@cloudflare/workers-oauth-provider`): dynamic client registration (`/register`), `/authorize`, `/token`,
-  authorization-server metadata and RFC 9728 protected-resource metadata
-  (`/.well-known/oauth-protected-resource/mcp`). PKCE, registered redirect URIs only.
+- **OAuth** (`@cloudflare/workers-oauth-provider`): dynamic client registration (`/register`), `/authorize`, `/token`
+  (also RFC 7009 revocation), authorization-server metadata and RFC 9728 protected-resource metadata
+  (`/.well-known/oauth-protected-resource/mcp`).
+  - Redirect URIs are an exact allow-list (`REDIRECT_URIS` in `src/worker.ts`: claude.ai and claude.com
+    `/api/mcp/auth_callback`, `chatgpt.com/connector_platform_oauth_redirect` (the stable callback; we return `iss`,
+    RFC 9207), `vscode.dev/redirect`, `insiders.vscode.dev/redirect`, and loopback on any port), no query, checked at
+    `/register` and `/authorize`. A host alone is not enough: a custom GPT or another connector lives on chatgpt.com
+    too. Add a tool there when it asks.
+  - The consent page's CSP `form-action` lists `'self'` and the client's callback origin only: Chrome applies it to
+    the 302 after the POST. `scripts/oauth-browser-e2e.mjs` proves Connect and Cancel in a real Chromium.
+  - Registered clients expire after 31 days (one day after the longest grant); registrations are also capped across
+    all addresses (10 a minute per location) on top of the per-address limit.
+  - PKCE S256 for every client. No OAuth scopes: the token can do what the pasted key can, in its workspace.
   - The consent page asks for a secret key, checks it with `GET /v1/links?limit=1`, and keeps it only inside the
     grant, which the provider encrypts with the token (a test checks that KV never holds the key in plain text).
     It shows where the user is sent back to, has a Cancel button (`access_denied` back to the client), and sends
     `X-Frame-Options: DENY`, a strict CSP and `Cache-Control: no-store`.
-  - Access tokens last 1 hour; refresh tokens 30 days.
-  - Next step before a wide launch: replace the paste-a-key page with dashboard sign-in that mints a scoped key.
+  - Access tokens last 1 hour; refresh tokens 30 days. Deleting the key in the dashboard ends the connection.
+  - Rate limit per address (binding `OAUTH_RATE`, before any KV write): `/register` and consent POSTs 20 a minute,
+    `/token` 120 (claude.ai and ChatGPT refresh many users from shared addresses). KV writes are shared with the edge.
+  - Later: replace the paste-a-key page with dashboard sign-in that mints a scoped key.
 - **`/healthz`** returns `{ ok, service, version, mcp }` with no upstream call, for the post-deploy check.
+- The handle `mcp` is reserved (engine migration 0296), so no workspace's links can sit under this domain.
 
 ### Try it locally
 
@@ -79,29 +93,37 @@ curl http://localhost:8787/healthz
 npx -y @modelcontextprotocol/inspector@0.17.5   # connect to http://localhost:8787/mcp
 ```
 
-### Deploy the remote server (Strait team only)
+### Deploy (preview first, then mcp.strait.link)
 
-Agents prepare this; only the Strait team deploys. Needs the Cloudflare account that holds the `strait.link` zone
-(`CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` from `redirect-engine/.env` work). The bundle is about 1.9 MB
-(360 KB gzipped), inside the free plan's size limit; Workers Paid (already planned) is recommended for its higher
-CPU time per request.
+Needs the Cloudflare account that holds the `strait.link` zone: `CLOUDFLARE_API_TOKEN` from
+`ops/bin/strait-env`, `CLOUDFLARE_ACCOUNT_ID` from `redirect-engine/.env`. KV namespaces exist
+(`strait-mcp-preview-OAUTH_KV`, `strait-mcp-production-OAUTH_KV`, ids in `wrangler.jsonc`). Bundle ~2.4 MB
+(495 KB gzipped).
 
 ```sh
 cd mcp-server && npm ci
-npm run typecheck && npx vitest run            # all green
-# 1. Create the OAuth store once and paste its id into env.production.kv_namespaces in wrangler.jsonc
-npx -y wrangler@4 kv namespace create OAUTH_KV --env production
-npm run deploy:preflight                       # exit 0 = config ready (fails while the id is a placeholder)
-npm run deploy:check                           # wrangler dry run, nothing uploaded
-# 2. Deploy. The custom domain creates the mcp.strait.link DNS record and certificate.
-npx -y wrangler@4 deploy --env production
+npm run typecheck && npx vitest run && npm run deploy:preflight && npm run deploy:check
+W="../ops/bin/strait-env --only CLOUDFLARE_API_TOKEN npx -y wrangler@4.177.0"
+# 1. Preview: its own Worker and KV on https://strait-mcp-preview.straitlink.workers.dev
+$W deploy --env preview --message "preview <sha>"
+#    prove it: the OAuth end-to-end script `BASE=https://strait-mcp-preview.straitlink.workers.dev STRAIT_KEY=… node scripts/oauth-e2e.mjs` (22 checks, official MCP SDK client)
+# 2. Production. Before the first deploy, apply engine migration 0296 (reserves the handle `mcp`).
+#    The Custom Domain creates the mcp.strait.link DNS record (proxied, Worker-owned) and its certificate;
+#    no manual DNS step. The route mcp.strait.link/* is what beats the edge's *.strait.link/* and */* routes
+#    (routes win over Custom Domains; the most specific route wins).
+$W deploy --env production --message "main <sha>; rollback <previous version id or 'delete custom domain'>"
 # 3. Check it
 curl -s https://mcp.strait.link/healthz                                     # {"ok":true,...}
 curl -s https://mcp.strait.link/.well-known/oauth-protected-resource/mcp    # resource: https://mcp.strait.link/mcp
 curl -s -o /dev/null -w '%{http_code}\n' -X POST https://mcp.strait.link/mcp  # 401 (needs a token)
+BASE=https://mcp.strait.link STRAIT_KEY=… node scripts/oauth-e2e.mjs             # 22/22
 claude mcp add --transport http strait https://mcp.strait.link/mcp          # then /mcp in Claude Code to sign in
 ```
 
-Roll back with `npx -y wrangler@4 rollback --env production`, or switch it off by setting `REMOTE_MCP` to `"off"`
-in `env.production.vars` and deploying again (every route then answers 404). Revoking the secret key a user pasted
-cuts that connection off at the API.
+Rollback, fastest first:
+1. `$W rollback <previous version id> --env production` (a code problem; `$W deployments list --env production`).
+2. Switch it off: `REMOTE_MCP` to `"off"` in `env.production.vars` and deploy again (every route answers 404).
+3. Hand the hostname back to the edge: Cloudflare dashboard → Workers → strait-mcp → Settings → Domains & Routes →
+   remove the route `mcp.strait.link/*` (the edge wildcard serves it again at once) and the Custom Domain
+   `mcp.strait.link` (its DNS record goes; the `*.strait.link` wildcard record covers it).
+Revoking the secret key a user pasted cuts that connection off at the API.

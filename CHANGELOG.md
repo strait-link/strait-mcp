@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.9.6 (24 Dec 2026)
+
+- Docs search and answers give Google's current end date for Firebase Dynamic Links, 11 January 2027 (Google's FAQ).
+- Migration skill: `npx @straitlink/cli move firebase` for links an app made itself, and the end date first (plugin 0.2.5).
+
 - Remote Worker: each MCP caller keeps its own address at the engine (engine ADR 0305). Calls through the edge binding
   carry the caller's CF-Connecting-IP with the shared secret `BINDING_AUTH`, so one caller's bad keys no longer
   trip the engine's failed-key limit for every user; `/mcp` is limited per address too (120 a minute). Not an npm change.

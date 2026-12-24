@@ -154,8 +154,30 @@ export function toMs(v: string | number | undefined, fallback: number): number {
 
 const iso = (ms: number) => new Date(ms).toISOString();
 
+const PLAIN_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** The moment a plain day (2026-12-23) starts in `tz`. */
+export function dayStart(day: string, tz: string): number {
+  const utc = toMs(day, NaN);
+  // How far ahead of UTC the zone's clock is at `at` (sv-SE writes 2026-12-23 05:30:00).
+  const ahead = (at: number) => Date.parse(`${new Date(at).toLocaleString('sv-SE', { timeZone: tz }).replace(' ', 'T')}Z`) - at;
+  return utc - ahead(utc - ahead(utc));
+}
+
+/**
+ * The same question in the workspace's own days: a plain date starts at the workspace's midnight, as on the
+ * dashboard, and `tz` groups by its days. An ISO date-time or epoch ms goes through as given. The workspace is
+ * read only when a day is asked for.
+ */
+async function inWorkspaceDays<A extends { from?: string; to?: string; compareFrom?: string; compareTo?: string; group?: string }>(c: StraitClient, a: A): Promise<A & { tz?: string }> {
+  const plain = (['from', 'to', 'compareFrom', 'compareTo'] as const).filter((k) => PLAIN_DAY.test(a[k] ?? ''));
+  if (!plain.length && a.group !== 'day') return a;
+  const tz = (await c.getWorkspace()).timeZone ?? 'UTC';
+  return { ...a, ...Object.fromEntries(plain.map((k) => [k, String(dayStart(a[k]!, tz))])), tz };
+}
+
 type Metrics = { taps?: number; billableTaps?: number; appOpens?: number; installs?: number; conversions?: number; revenue?: Record<string, number> };
-type AnalyticsAnswer = { totals: Metrics; rows?: Array<Metrics & { key: string | null }> }; // null: no value (e.g. taps before 5 Nov 2026 for country/utm_*)
+type AnalyticsAnswer = { totals: Metrics; rows?: Array<Metrics & { key: string | null; slug?: string | null }> }; // null: no value (e.g. taps before 5 Nov 2026 for country/utm_*)
 const COUNTS = ['taps', 'billableTaps', 'appOpens', 'installs', 'conversions'] as const;
 
 /** Change from `before` to `now` for each count and each revenue currency. pct is null when before is 0. */
@@ -180,14 +202,15 @@ export function diffMetrics(now: Metrics = {}, before: Metrics = {}) {
 }
 
 const range = {
-  from: z.string().optional().describe('Inclusive start: 2026-10-01, an ISO date-time or epoch ms'),
-  to: z.string().optional().describe('Exclusive end, same formats; default now'),
+  from: z.string().optional().describe('Inclusive start: 2026-10-01 (that day in the workspace\'s time zone), an ISO date-time or epoch ms'),
+  to: z.string().optional().describe('End, not included (for all of 30 Sep give 2026-10-01), same formats; default now'),
 };
 
 /** Newest `limit` rows of a CSV export in [from, to), optionally for one slug. */
 async function recentRows(c: StraitClient, part: 'taps' | 'events', a: { from?: string; to?: string; slug?: string; limit?: number }, defaultSpanMs: number) {
-  const to = toMs(a.to, Date.now());
-  const from = toMs(a.from, to - defaultSpanMs);
+  const days = await inWorkspaceDays(c, a);
+  const to = toMs(days.to, Date.now());
+  const from = toMs(days.from, to - defaultSpanMs);
   const { text, truncated } = await c.exportText(part, { from, to }, EXPORT_READ_BYTES);
   let rows = parseCsv(text, truncated);
   if (a.slug) rows = rows.filter((r) => r.slug === a.slug);
@@ -320,16 +343,16 @@ export const TOOLS: StraitTool[] = [
       'UTM tags (utm_source, utm_medium, utm_campaign, utm_term, utm_content). Country and UTM rows cover taps since 5 Nov 2026; ' +
       'older taps have key null. app_version / sdk_version split app opens and installs by the app\'s and the Strait SDK\'s version ' +
       'they reported (accepted since 5 Nov 2026 from SDKs that send it); taps, conversions and opens that sent none are key null. Use it for ' +
-      '"which app version broke?". Same definitions as the dashboard; days are UTC; at most 92 days per call (default: the last 30 days).',
+      '"which app version broke?". Same definitions and days as the dashboard (the workspace\'s own time zone); at most 92 days per call (default: the last 30 days).',
     inputSchema: {
-      from: z.string().optional().describe('Inclusive start: 2026-09-01, an ISO date-time or epoch ms'),
-      to: z.string().optional().describe('Exclusive end, same formats; default now'),
+      from: z.string().optional().describe('Inclusive start: 2026-09-01 (that day in the workspace\'s time zone), an ISO date-time or epoch ms'),
+      to: z.string().optional().describe('End, not included (for all of 30 Sep give 2026-10-01), same formats; default now'),
       link: slug.optional().describe('Only this link (slug)'),
       group: z.enum(ANALYTICS_GROUPS).optional(),
     },
     annotations: { title: 'Read analytics', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     needsKey: true,
-    run: (c, a) => c.getAnalytics(a),
+    run: async (c, a) => c.getAnalytics(await inWorkspaceDays(c, a)),
   }),
   tool({
     name: 'check_app_links',
@@ -453,17 +476,18 @@ export const TOOLS: StraitTool[] = [
     name: 'get_referrals',
     description:
       'Read-only. The referral report (a preview): for each referral code in a date range, the taps that carried it and the ' +
-      'referred installs, most conversions first. Days are UTC; at most 92 days per call (default: the last 30 days). ' +
+      'referred installs, most conversions first. Days are in the workspace\'s own time zone; at most 92 days per call (default: the last 30 days). ' +
       'If referrals are not switched on for the workspace yet, says so instead of failing.',
     inputSchema: {
-      from: z.string().optional().describe('Inclusive start: 2026-10-01, an ISO date-time or epoch ms'),
-      to: z.string().optional().describe('Exclusive end, same formats; default now'),
+      from: z.string().optional().describe('Inclusive start: 2026-10-01 (that day in the workspace\'s time zone), an ISO date-time or epoch ms'),
+      to: z.string().optional().describe('End, not included (for all of 30 Sep give 2026-10-01), same formats; default now'),
     },
     annotations: { title: 'Read the referral report', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     needsKey: true,
     run: async (c, a) => {
       try {
-        return await c.getReferrals(a);
+        const { from, to } = await inWorkspaceDays(c, a);
+        return await c.getReferrals({ from, to });
       } catch (err) {
         // The engine's unmounted-route answer, not any 404 (e.g. a wrong STRAIT_API_URL serving HTML).
         if (err instanceof StraitApiError && err.status === 404 && (err.body as { error?: unknown } | null)?.error === 'not found') {
@@ -721,7 +745,7 @@ export const TOOLS: StraitTool[] = [
       'Read-only. Compares two periods: taps, app opens, installs, conversions and revenue now against before, with the change and the ' +
       'percent change (null when before was 0). By default "before" is the period of the same length just before. With group (channel, ' +
       'platform, link, campaign, country, a utm_* tag, app_version or sdk_version) it compares each row too, biggest first. Use it for "how did this week do against last week" or "why did installs drop". ' +
-      'Days are UTC; each period at most 92 days.',
+      'Days are in the workspace\'s own time zone; each period at most 92 days.',
     inputSchema: {
       ...range,
       compareFrom: z.string().optional().describe('Start of the period to compare against; default: just before from'),
@@ -732,7 +756,8 @@ export const TOOLS: StraitTool[] = [
     },
     annotations: { title: 'Compare two periods', readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     needsKey: true,
-    run: async (c, a) => {
+    run: async (c, asked) => {
+      const a = await inWorkspaceDays(c, asked);
       const to = toMs(a.to, Date.now());
       const from = toMs(a.from, to - 30 * DAY_MS);
       if (from >= to) throw new Error('from must be before to');
@@ -752,11 +777,12 @@ export const TOOLS: StraitTool[] = [
       };
       if (a.group) {
         const prev = new Map((before.rows ?? []).map((r) => [r.key, r]));
+        const slugOf = (k: string | null) => cur.get(k)?.slug ?? prev.get(k)?.slug;
         const keys = [...new Set([...(now.rows ?? []).map((r) => r.key), ...(before.rows ?? []).map((r) => r.key)])];
         const cur = new Map((now.rows ?? []).map((r) => [r.key, r]));
         keys.sort((x, y) => (cur.get(y)?.taps ?? 0) - (cur.get(x)?.taps ?? 0) || (prev.get(y)?.taps ?? 0) - (prev.get(x)?.taps ?? 0));
         out.group = a.group;
-        out.rows = keys.slice(0, a.limit ?? 10).map((k) => ({ key: k, ...diffMetrics(cur.get(k), prev.get(k)) }));
+        out.rows = keys.slice(0, a.limit ?? 10).map((k) => ({ key: k, ...(slugOf(k) ? { slug: slugOf(k) } : {}), ...diffMetrics(cur.get(k), prev.get(k)) }));
       }
       return out;
     },
@@ -765,7 +791,7 @@ export const TOOLS: StraitTool[] = [
     name: 'get_top_links',
     description:
       'Read-only. The workspace\'s top links over a date range, ranked by taps, app opens, installs or conversions, with each link\'s ' +
-      'share of the total. Use it for "which links brought the most installs this month". Days are UTC; at most 92 days (default: the last 30).',
+      'share of the total. Use it for "which links brought the most installs this month". Days are in the workspace\'s own time zone; at most 92 days (default: the last 30).',
     inputSchema: {
       ...range,
       by: z.enum(['taps', 'appOpens', 'installs', 'conversions']).optional().describe('What to rank by, default taps'),
@@ -775,7 +801,8 @@ export const TOOLS: StraitTool[] = [
     needsKey: true,
     run: async (c, a) => {
       const by = a.by ?? 'taps';
-      const r = (await c.getAnalytics({ from: a.from, to: a.to, group: 'link' })) as AnalyticsAnswer & { from?: string; to?: string };
+      const { from, to } = await inWorkspaceDays(c, a);
+      const r = (await c.getAnalytics({ from, to, group: 'link' })) as AnalyticsAnswer & { from?: string; to?: string };
       const total = r.totals?.[by] ?? 0;
       const rows = [...(r.rows ?? [])].sort((x, y) => (y[by] ?? 0) - (x[by] ?? 0)).slice(0, a.limit ?? 10);
       return {
@@ -783,7 +810,7 @@ export const TOOLS: StraitTool[] = [
         to: r.to,
         by,
         total,
-        links: rows.map((row, i) => ({ rank: i + 1, slug: row.key, [by]: row[by] ?? 0, share: total ? Math.round(((row[by] ?? 0) / total) * 1000) / 10 : null, taps: row.taps, appOpens: row.appOpens, installs: row.installs, conversions: row.conversions, revenue: row.revenue })),
+        links: rows.map((row, i) => ({ rank: i + 1, slug: row.slug ?? row.key, [by]: row[by] ?? 0, share: total ? Math.round(((row[by] ?? 0) / total) * 1000) / 10 : null, taps: row.taps, appOpens: row.appOpens, installs: row.installs, conversions: row.conversions, revenue: row.revenue })),
       };
     },
   }),

@@ -239,7 +239,7 @@ export class StraitClient {
   updateLink(slug: string, patch: LinkPatchInput) {
     return this.call<Link>('updateLink', 'PATCH', `/v1/links/${encodeURIComponent(slug)}`, { body: patch });
   }
-  getAnalytics(q: { from?: string; to?: string; link?: string; group?: AnalyticsGroup } = {}) {
+  getAnalytics(q: { from?: string; to?: string; link?: string; group?: AnalyticsGroup; tz?: string } = {}) {
     return this.call<unknown>('getAnalytics', 'GET', '/v1/analytics', { query: q });
   }
   simulateTap(url: string, ua: string) {
@@ -251,7 +251,7 @@ export class StraitClient {
   /** GET /v1/workspace: the key's workspace, link domain, plan and the key's own access. */
   getWorkspace() {
     return this.call<{
-      name: string; handle: string | null; linkBase: string; linkDomain: string; customDomains: string[]; plan: string | null;
+      name: string; handle: string | null; linkBase: string; linkDomain: string; customDomains: string[]; plan: string | null; timeZone?: string;
       key: { scope: 'full' | 'links' | 'read'; prefix: string | null };
       qrStyles?: Array<{ id: string; name: string; color: string | null; background: string | null; logo: boolean | null }>;
     }>('getWorkspace', 'GET', '/v1/workspace');

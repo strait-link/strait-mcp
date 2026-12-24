@@ -124,8 +124,8 @@ describe('link tools', () => {
 describe('analytics, checks, simulation', () => {
   it('get_analytics passes the range, link and group', async () => {
     const { client, calls } = mockClient(() => ({ body: { totals: {} } }));
-    await runTool(byName('get_analytics'), client, { from: '2026-09-01', to: '2026-10-01', link: 'summer', group: 'channel' });
-    expect(Object.fromEntries(calls[0]!.url.searchParams)).toEqual({ from: '2026-09-01', to: '2026-10-01', link: 'summer', group: 'channel' });
+    await runTool(byName('get_analytics'), client, { from: '2026-09-01T00:00:00Z', to: '2026-10-01T00:00:00Z', link: 'summer', group: 'channel' });
+    expect(Object.fromEntries(calls[0]!.url.searchParams)).toEqual({ from: '2026-09-01T00:00:00Z', to: '2026-10-01T00:00:00Z', link: 'summer', group: 'channel' });
   });
 
   it('get_analytics groups by the engine\'s campaign, country and UTM groups too (OpenAPI getAnalytics, engine #103)', async () => {
@@ -154,7 +154,7 @@ describe('analytics, checks, simulation', () => {
     for (const g of ['channel', 'platform', 'link', 'campaign', 'country', 'utm_source', 'utm_campaign']) expect(group.safeParse(g).success).toBe(true);
     expect(group.safeParse('day').success).toBe(false);
     const { client, calls } = mockClient(() => ({ body: { totals: { taps: 3 }, rows: [{ key: 'IN', taps: 2 }, { key: null, taps: 1 }] } }));
-    const r = parse(await runTool(byName('compare_analytics'), client, { from: '2026-11-01', to: '2026-11-08', group: 'country' }));
+    const r = parse(await runTool(byName('compare_analytics'), client, { from: '2026-11-01T00:00:00Z', to: '2026-11-08T00:00:00Z', group: 'country' }));
     expect(calls[0]!.url.searchParams.get('group')).toBe('country');
     expect(r.rows.map((x: { key: string | null }) => x.key)).toEqual(['IN', null]);
   });

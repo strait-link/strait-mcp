@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `get_top_links` gives each link's own name in `slug` (it gave the internal id, which `get_link` can't open), and
+  `compare_analytics` by link adds `slug` to each row.
+- A plain date (`2026-12-23`) now means that day in the workspace's own time zone, as on the dashboard, in
+  `get_analytics`, `compare_analytics`, `get_top_links`, `get_referrals`, `list_taps` and `list_events`. It meant a UTC
+  day, so "yesterday" was off by 5 and a half hours for a workspace in India. ISO date-times and epoch ms are unchanged.
+
 ## 0.9.6 (24 Dec 2026)
 
 - Docs search and answers give Google's current end date for Firebase Dynamic Links, 11 January 2027 (Google's FAQ).

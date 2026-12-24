@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseCsv } from '../src/csv.js';
 import { runTool } from '../src/server.js';
-import { TOOLS, diffMetrics, toMs } from '../src/tools.js';
+import { TOOLS, dayStart, diffMetrics, toMs } from '../src/tools.js';
 import { LINK, mockClient, type Call } from './helpers.js';
 
 const byName = (n: string) => {
@@ -182,7 +182,7 @@ describe('analytics tools', () => {
     ];
     let i = 0;
     const { client, calls } = mockClient(() => ({ body: answers[i++] }));
-    const r = parse(await run('compare_analytics', client, { from: '2026-10-08', to: '2026-10-15', group: 'channel' }));
+    const r = parse(await run('compare_analytics', client, { from: '2026-10-08T00:00:00Z', to: '2026-10-15T00:00:00Z', group: 'channel' }));
     const q = calls.map((c) => Object.fromEntries(c.url.searchParams));
     expect(q[0]).toMatchObject({ from: String(Date.UTC(2026, 9, 8)), to: String(Date.UTC(2026, 9, 15)), group: 'channel' });
     expect(q[1]).toMatchObject({ from: String(Date.UTC(2026, 9, 1)), to: String(Date.UTC(2026, 9, 8)) });
@@ -193,7 +193,7 @@ describe('analytics tools', () => {
 
   it('compare_analytics refuses a backwards range', async () => {
     const { client, calls } = mockClient(() => ({ body: {} }));
-    const r = await run('compare_analytics', client, { from: '2026-10-15', to: '2026-10-01' });
+    const r = await run('compare_analytics', client, { from: '2026-10-15T00:00:00Z', to: '2026-10-01T00:00:00Z' });
     expect(r.isError).toBe(true);
     expect(calls).toHaveLength(0);
   });
@@ -203,6 +203,47 @@ describe('analytics tools', () => {
     const r = parse(await run('get_top_links', client, { by: 'installs', limit: 1 }));
     expect(calls[0]!.url.searchParams.get('group')).toBe('link');
     expect(r.links).toEqual([expect.objectContaining({ rank: 1, slug: 'b', installs: 9, share: 90 })]);
+  });
+});
+
+describe('days and names an assistant can trust', () => {
+  const LINK_ROWS = [{ key: 'lnk_a1', slug: 'diwali-sale', taps: 70 }, { key: 'lnk_gone', slug: null, taps: 30 }];
+  const world = (timeZone?: string) =>
+    mockClient((c) => (c.url.pathname === '/v1/workspace' ? { body: { timeZone } }
+      : c.url.pathname === '/v1/export' ? { raw: 'created_at,slug\n' }
+      : { body: { totals: { taps: 100 }, rows: LINK_ROWS } }));
+  const asked = (calls: Call[], path: string) => Object.fromEntries(calls.find((c) => c.url.pathname === path)!.url.searchParams);
+
+  it('get_top_links and compare_analytics name the link, as get_link needs it, not its id', async () => {
+    expect(parse(await run('get_top_links', world().client, {})).links.map((l: { slug: string }) => l.slug)).toEqual(['diwali-sale', 'lnk_gone']);
+    expect(parse(await run('compare_analytics', world().client, { group: 'link' })).rows[0]).toMatchObject({ key: 'lnk_a1', slug: 'diwali-sale' });
+  });
+
+  it('a plain date is a day in the workspace time zone, in every tool that takes one', async () => {
+    const from = String(Date.parse('2026-12-23T00:00:00+05:30'));
+    const to = String(Date.parse('2026-12-24T00:00:00+05:30'));
+    for (const [tool, path] of [['get_analytics', '/v1/analytics'], ['get_top_links', '/v1/analytics'], ['compare_analytics', '/v1/analytics'], ['get_referrals', '/v1/referrals'], ['list_taps', '/v1/export'], ['list_events', '/v1/export']] as const) {
+      const { client, calls } = world('Asia/Kolkata');
+      const r = await run(tool, client, { from: '2026-12-23', to: '2026-12-24' });
+      expect(r.isError, tool).toBeFalsy();
+      expect(asked(calls, path), tool).toMatchObject({ from, to });
+    }
+  });
+
+  it('rows by day are the workspace days; a date-time goes through as given and reads no workspace', async () => {
+    const { client, calls } = world('Asia/Kolkata');
+    await run('get_analytics', client, { group: 'day' });
+    expect(asked(calls, '/v1/analytics')).toEqual({ group: 'day', tz: 'Asia/Kolkata' });
+    const b = world('Asia/Kolkata');
+    await run('get_analytics', b.client, { from: '2026-12-23T00:00:00Z' });
+    expect(b.calls.map((c) => c.url.pathname)).toEqual(['/v1/analytics']);
+  });
+
+  it('dayStart follows summer time and refuses a day that does not exist', () => {
+    expect(new Date(dayStart('2026-12-23', 'Asia/Kolkata')).toISOString()).toBe('2026-12-22T18:30:00.000Z');
+    expect(new Date(dayStart('2026-07-01', 'America/New_York')).toISOString()).toBe('2026-07-01T04:00:00.000Z');
+    expect(new Date(dayStart('2026-12-01', 'America/New_York')).toISOString()).toBe('2026-12-01T05:00:00.000Z');
+    expect(() => dayStart('2026-13-40', 'Asia/Kolkata')).toThrow(/not a date/);
   });
 });
 

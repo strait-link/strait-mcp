@@ -84,7 +84,7 @@ All pass but one link still misbehaves? The checks are workspace-wide: continue 
 ## 4. Taps, opens or events don't show
 
 - Taps and app opens show in Dashboard → Your links within a minute. Link-preview robots (WhatsApp, Slack) are never
-  counted. Days are UTC. Check with `list_taps` (owner or admin secret key) and `get_analytics`.
+  counted. Days are the workspace's own (Settings → Workspace). Check with `list_taps` (owner or admin secret key) and `get_analytics`.
 - Events: `list_events` (last 7 days). If missing:
   - `trackEvent` returned false: offline or wrong publishable key; events are not queued, retry in app code.
   - Android: `trackEvent` blocks; on the main thread it throws `NetworkOnMainThreadException`.

@@ -40,9 +40,15 @@ Also list where people see old links: emails, push, website, QR codes, SMS templ
 
 `amv`/`imv`, `efr` and Branch journeys, banners and `$one_time_use` have no Strait field; say so. Analytics history stays with the old vendor.
 
-## 4. Import the links (there is no CLI import command)
+## 4. Import the links
 
-- **Firebase, any size**: Dashboard → Your links → Bring your links (Firebase). Upload each CSV from the Google Takeout zip; no export:
+Google turns Firebase Dynamic Links off on 11 January 2027 (https://firebase.google.com/support/dynamic-links-faq): do this step first.
+
+- **Firebase, links your app or server made** (invites, shares; usually saved in Firestore): `npx @straitlink/cli move firebase`
+  (Beta, CLI 0.5.0 or later) in the folder with `.firebaserc`. It only reads and sends nothing; show the user what it found. To send, an owner or
+  admin makes a one-hour token at https://app.straitlink.in/links/bring/firebase under "Do it from a terminal" and runs the same
+  command with `--yes` and that token in `STRAIT_MOVER_TOKEN`. Never ask for the token in chat.
+- **Firebase, links made in the console**: Dashboard → Your links → Bring your links (Firebase). Drop the Google Takeout zip; no export:
   type the old domain. It rebuilds codes, fallbacks, previews and `utm_` tags and lists the links that need a destination.
   https://straitlink.in/docs/migrate-from-firebase/one-step/
 - **Branch**: Dashboard → Your links → Bring your links (Branch), upload the unedited CSV or JSON export, Preview, then Import.

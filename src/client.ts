@@ -168,7 +168,14 @@ export class StraitClient {
     if (auth) headers.authorization = `Bearer ${this.secretKey}`;
     if (opts.body !== undefined) headers['content-type'] = 'application/json';
     if (this.userAgent) headers['user-agent'] = this.userAgent;
-    return this.fetchImpl(url, { method, headers, body: opts.body === undefined ? undefined : JSON.stringify(opts.body) });
+    try {
+      return await this.fetchImpl(url, { method, headers, body: opts.body === undefined ? undefined : JSON.stringify(opts.body) });
+    } catch (err) {
+      if (!(err instanceof TypeError)) throw err;
+      // fetch() says only "fetch failed": name the address, so the user knows what to check.
+      const code = (err.cause as { code?: unknown } | undefined)?.code;
+      throw new Error(`${operation}: no answer from ${url.origin}${typeof code === 'string' ? ` (${code})` : ''}. Check the internet connection, and STRAIT_API_URL if you set it.`, { cause: err });
+    }
   }
 
   private async call<T>(operation: string, method: string, path: string, opts: CallOptions = {}): Promise<T> {

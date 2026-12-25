@@ -112,11 +112,11 @@ const UPDATE_FIELDS = ['longUrl', 'title', 'tags', 'expiresAt', 'expiredAction',
 /** Paused pages a turn-back-on preview reads to find the link (100 each). */
 const PAUSED_PREVIEW_PAGES = 5;
 
-/** update_link with isActive (engine ADR 0041: PATCH { isActive } sent alone). */
-async function setActive(c: StraitClient, slug: string, isActive: boolean, confirm: boolean, otherFields: boolean) {
+/** update_link with isActive, pause_link and resume_link (engine ADR 0041: PATCH { isActive } sent alone). */
+async function setActive(c: StraitClient, tool: 'update_link' | 'pause_link' | 'resume_link', slug: string, isActive: boolean, confirm: boolean, otherFields = false) {
   if (otherFields) throw new Error('send isActive on its own, then other fields in a second update_link call');
   if (confirm) return { applied: true, link: await c.updateLink(slug, { isActive }) };
-  const next = `Nothing has changed yet. Show this to the user; if they agree, call update_link again with slug "${slug}", isActive: ${isActive} and confirm: true.`;
+  const next = `Nothing has changed yet. Show this to the user; if they agree, call ${tool} again with slug "${slug}"${tool === 'update_link' ? `, isActive: ${isActive}` : ''} and confirm: true.`;
   const live = await c.getLink(slug).catch((err) => {
     if (err instanceof StraitApiError && err.status === 404) return null;
     throw err;
@@ -315,7 +315,7 @@ export const TOOLS: StraitTool[] = [
     annotations: { title: 'Update a link', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
     needsKey: true,
     run: async (c, a) => {
-      if (a.isActive !== undefined) return setActive(c, a.slug, a.isActive, a.confirm === true, UPDATE_FIELDS.some((f) => a[f] !== undefined));
+      if (a.isActive !== undefined) return setActive(c, 'update_link', a.slug, a.isActive, a.confirm === true, UPDATE_FIELDS.some((f) => a[f] !== undefined));
       const patch: LinkPatchInput = {};
       for (const f of UPDATE_FIELDS) if (a[f] !== undefined) (patch as Record<string, unknown>)[f] = a[f];
       if (!Object.keys(patch).length) throw new Error('nothing to change: give at least one of ' + UPDATE_FIELDS.join(', '));
@@ -600,7 +600,7 @@ export const TOOLS: StraitTool[] = [
     inputSchema: { slug, confirm: z.boolean().optional().describe('true to pause; omit or false to preview') },
     annotations: { title: 'Pause a link', readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
     needsKey: true,
-    run: (c, a) => setActive(c, a.slug, false, a.confirm === true, false),
+    run: (c, a) => setActive(c, 'pause_link', a.slug, false, a.confirm === true),
   }),
   tool({
     name: 'resume_link',
@@ -611,7 +611,7 @@ export const TOOLS: StraitTool[] = [
     inputSchema: { slug, confirm: z.boolean().optional().describe('true to resume; omit or false to preview') },
     annotations: { title: 'Resume a paused link', readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     needsKey: true,
-    run: (c, a) => setActive(c, a.slug, true, a.confirm === true, false),
+    run: (c, a) => setActive(c, 'resume_link', a.slug, true, a.confirm === true),
   }),
   tool({
     name: 'search_links',

@@ -75,7 +75,7 @@ describe('web: no resolveDeferredLink advice for websites', () => {
 
   it('every skill line that names resolveDeferredLink says not to use it on the web', () => {
     for (const text of all) {
-      for (const line of text.split('\n').filter((l) => l.includes('resolveDeferredLink'))) expect(line).toMatch(/deprecated|never add/i);
+      for (const line of text.split('\n').filter((l) => l.includes('resolveDeferredLink'))) expect(line).toMatch(/deprecated|removed|never add/i);
     }
   });
 });

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- The preview of `pause_link` and `resume_link` says to call that same tool again with `confirm: true` (it named
+  `update_link`).
+- With no connection, a tool says which address did not answer and what to check, instead of only "fetch failed".
+- The bundled `strait-setup` skill has the current SDK versions and pins AsyncStorage to `^2` (3.x did not build in a
+  new React Native 0.89 app).
+
 ## 0.9.7 (25 Dec 2026)
 
 - `get_top_links` gives each link's own name in `slug` (it gave the internal id, which `get_link` can't open), and

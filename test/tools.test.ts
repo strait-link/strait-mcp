@@ -69,6 +69,13 @@ describe('keys', () => {
 });
 
 describe('link tools', () => {
+  it('with no connection, the answer names the address that did not answer', async () => {
+    const offline = (async () => { throw new TypeError('fetch failed', { cause: { code: 'ENOTFOUND' } }); }) as unknown as typeof fetch;
+    const r = await runTool(byName('list_links'), new StraitClient({ apiUrl: 'https://api.test', secretKey: 'st_live_test_mockkey', fetch: offline }), {});
+    expect(r.isError).toBe(true);
+    expect(r.content[0]).toMatchObject({ text: 'listLinks: no answer from https://api.test (ENOTFOUND). Check the internet connection, and STRAIT_API_URL if you set it.' });
+  });
+
   it('create_link posts the link and returns it', async () => {
     const { client, calls } = mockClient(() => ({ status: 201, body: LINK }));
     const r = await runTool(byName('create_link'), client, { slug: 'summer', longUrl: 'https://shop.hilltop.example/summer' });

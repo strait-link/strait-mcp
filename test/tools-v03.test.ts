@@ -99,6 +99,14 @@ describe('pause_link and resume_link', () => {
     expect(calls[0]!.body).toEqual({ isActive: false });
   });
 
+  it('a preview says to call the same tool again, not update_link', async () => {
+    const on = mockClient(() => ({ body: LINK })).client;
+    const paused = mockClient((c) => (c.url.pathname === '/v1/links' ? { body: { links: [{ ...LINK, isActive: false }], nextCursor: null } } : { status: 404, body: { error: 'link not found' } })).client;
+    expect(parse(await run('pause_link', on, { slug: 'summer' })).next).toContain('call pause_link again with slug "summer" and confirm: true');
+    expect(parse(await run('resume_link', paused, { slug: 'summer' })).next).toContain('call resume_link again with slug "summer" and confirm: true');
+    expect(parse(await run('update_link', on, { slug: 'summer', isActive: false })).next).toContain('call update_link again with slug "summer", isActive: false and confirm: true');
+  });
+
   it('resume_link preview finds the paused link; confirm sends { isActive: true }', async () => {
     const { client } = mockClient((c) => (c.url.pathname === '/v1/links' ? { body: { links: [{ ...LINK, isActive: false }], nextCursor: null } } : { status: 404, body: { error: 'link not found' } }));
     const p = parse(await run('resume_link', client, { slug: 'summer' }));

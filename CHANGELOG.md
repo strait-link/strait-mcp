@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.7 (25 Dec 2026)
 
 - `get_top_links` gives each link's own name in `slug` (it gave the internal id, which `get_link` can't open), and
   `compare_analytics` by link adds `slug` to each row.

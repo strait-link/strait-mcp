@@ -69,6 +69,13 @@ describe('keys', () => {
 });
 
 describe('link tools', () => {
+  it('with no connection, the answer names the address that did not answer', async () => {
+    const offline = (async () => { throw new TypeError('fetch failed', { cause: { code: 'ENOTFOUND' } }); }) as unknown as typeof fetch;
+    const r = await runTool(byName('list_links'), new StraitClient({ apiUrl: 'https://api.test', secretKey: 'st_live_test_mockkey', fetch: offline }), {});
+    expect(r.isError).toBe(true);
+    expect(r.content[0]).toMatchObject({ text: 'listLinks: no answer from https://api.test (ENOTFOUND). Check the internet connection, and STRAIT_API_URL if you set it.' });
+  });
+
   it('create_link posts the link and returns it', async () => {
     const { client, calls } = mockClient(() => ({ status: 201, body: LINK }));
     const r = await runTool(byName('create_link'), client, { slug: 'summer', longUrl: 'https://shop.hilltop.example/summer' });
@@ -124,8 +131,8 @@ describe('link tools', () => {
 describe('analytics, checks, simulation', () => {
   it('get_analytics passes the range, link and group', async () => {
     const { client, calls } = mockClient(() => ({ body: { totals: {} } }));
-    await runTool(byName('get_analytics'), client, { from: '2026-09-01', to: '2026-10-01', link: 'summer', group: 'channel' });
-    expect(Object.fromEntries(calls[0]!.url.searchParams)).toEqual({ from: '2026-09-01', to: '2026-10-01', link: 'summer', group: 'channel' });
+    await runTool(byName('get_analytics'), client, { from: '2026-09-01T00:00:00Z', to: '2026-10-01T00:00:00Z', link: 'summer', group: 'channel' });
+    expect(Object.fromEntries(calls[0]!.url.searchParams)).toEqual({ from: '2026-09-01T00:00:00Z', to: '2026-10-01T00:00:00Z', link: 'summer', group: 'channel' });
   });
 
   it('get_analytics groups by the engine\'s campaign, country and UTM groups too (OpenAPI getAnalytics, engine #103)', async () => {
@@ -154,7 +161,7 @@ describe('analytics, checks, simulation', () => {
     for (const g of ['channel', 'platform', 'link', 'campaign', 'country', 'utm_source', 'utm_campaign']) expect(group.safeParse(g).success).toBe(true);
     expect(group.safeParse('day').success).toBe(false);
     const { client, calls } = mockClient(() => ({ body: { totals: { taps: 3 }, rows: [{ key: 'IN', taps: 2 }, { key: null, taps: 1 }] } }));
-    const r = parse(await runTool(byName('compare_analytics'), client, { from: '2026-11-01', to: '2026-11-08', group: 'country' }));
+    const r = parse(await runTool(byName('compare_analytics'), client, { from: '2026-11-01T00:00:00Z', to: '2026-11-08T00:00:00Z', group: 'country' }));
     expect(calls[0]!.url.searchParams.get('group')).toBe('country');
     expect(r.rows.map((x: { key: string | null }) => x.key)).toEqual(['IN', null]);
   });

@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- The preview of `pause_link` and `resume_link` says to call that same tool again with `confirm: true` (it named
+  `update_link`).
+- With no connection, a tool says which address did not answer and what to check, instead of only "fetch failed".
+- The bundled `strait-setup` skill has the current SDK versions and pins AsyncStorage to `^2` (3.x did not build in a
+  new React Native 0.89 app).
+
+## 0.9.7 (25 Dec 2026)
+
+- `get_top_links` gives each link's own name in `slug` (it gave the internal id, which `get_link` can't open), and
+  `compare_analytics` by link adds `slug` to each row.
+- A plain date (`2026-12-23`) now means that day in the workspace's own time zone, as on the dashboard, in
+  `get_analytics`, `compare_analytics`, `get_top_links`, `get_referrals`, `list_taps` and `list_events`. It meant a UTC
+  day, so "yesterday" was off by 5 and a half hours for a workspace in India. ISO date-times and epoch ms are unchanged.
+
+## 0.9.6 (24 Dec 2026)
+
+- Docs search and answers give Google's current end date for Firebase Dynamic Links, 11 January 2027 (Google's FAQ).
+- Migration skill: `npx @straitlink/cli move firebase` for links an app made itself, and the end date first (plugin 0.2.5).
+
 - Remote Worker: each MCP caller keeps its own address at the engine (engine ADR 0305). Calls through the edge binding
   carry the caller's CF-Connecting-IP with the shared secret `BINDING_AUTH`, so one caller's bad keys no longer
   trip the engine's failed-key limit for every user; `/mcp` is limited per address too (120 a minute). Not an npm change.

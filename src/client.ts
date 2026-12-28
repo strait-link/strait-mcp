@@ -168,7 +168,14 @@ export class StraitClient {
     if (auth) headers.authorization = `Bearer ${this.secretKey}`;
     if (opts.body !== undefined) headers['content-type'] = 'application/json';
     if (this.userAgent) headers['user-agent'] = this.userAgent;
-    return this.fetchImpl(url, { method, headers, body: opts.body === undefined ? undefined : JSON.stringify(opts.body) });
+    try {
+      return await this.fetchImpl(url, { method, headers, body: opts.body === undefined ? undefined : JSON.stringify(opts.body) });
+    } catch (err) {
+      if (!(err instanceof TypeError)) throw err;
+      // fetch() says only "fetch failed": name the address, so the user knows what to check.
+      const code = (err.cause as { code?: unknown } | undefined)?.code;
+      throw new Error(`${operation}: no answer from ${url.origin}${typeof code === 'string' ? ` (${code})` : ''}. Check the internet connection, and STRAIT_API_URL if you set it.`, { cause: err });
+    }
   }
 
   private async call<T>(operation: string, method: string, path: string, opts: CallOptions = {}): Promise<T> {
@@ -239,7 +246,7 @@ export class StraitClient {
   updateLink(slug: string, patch: LinkPatchInput) {
     return this.call<Link>('updateLink', 'PATCH', `/v1/links/${encodeURIComponent(slug)}`, { body: patch });
   }
-  getAnalytics(q: { from?: string; to?: string; link?: string; group?: AnalyticsGroup } = {}) {
+  getAnalytics(q: { from?: string; to?: string; link?: string; group?: AnalyticsGroup; tz?: string } = {}) {
     return this.call<unknown>('getAnalytics', 'GET', '/v1/analytics', { query: q });
   }
   simulateTap(url: string, ua: string) {
@@ -251,7 +258,7 @@ export class StraitClient {
   /** GET /v1/workspace: the key's workspace, link domain, plan and the key's own access. */
   getWorkspace() {
     return this.call<{
-      name: string; handle: string | null; linkBase: string; linkDomain: string; customDomains: string[]; plan: string | null;
+      name: string; handle: string | null; linkBase: string; linkDomain: string; customDomains: string[]; plan: string | null; timeZone?: string;
       key: { scope: 'full' | 'links' | 'read'; prefix: string | null };
       qrStyles?: Array<{ id: string; name: string; color: string | null; background: string | null; logo: boolean | null }>;
     }>('getWorkspace', 'GET', '/v1/workspace');

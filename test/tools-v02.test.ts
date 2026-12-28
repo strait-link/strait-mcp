@@ -72,9 +72,9 @@ describe('get_usage and get_referrals', () => {
 
   it('get_referrals passes from and to', async () => {
     const { client, calls } = mockClient(() => ({ body: { preview: true, rows: [] } }));
-    await runTool(byName('get_referrals'), client, { from: '2026-10-01', to: '2026-11-01' });
+    await runTool(byName('get_referrals'), client, { from: '2026-10-01T00:00:00Z', to: '2026-11-01T00:00:00Z' });
     expect(calls[0]!.url.pathname).toBe('/v1/referrals');
-    expect(Object.fromEntries(calls[0]!.url.searchParams)).toEqual({ from: '2026-10-01', to: '2026-11-01' });
+    expect(Object.fromEntries(calls[0]!.url.searchParams)).toEqual({ from: '2026-10-01T00:00:00Z', to: '2026-11-01T00:00:00Z' });
   });
 
   it('get_referrals explains a 404 (the preview is not switched on) instead of failing', async () => {

@@ -61,7 +61,7 @@ store or website when it is not, and keep the destination through the install (d
    - Web (count tap visits and sales on a website; deferred links resolve in the app, not on the web): `npm install @straitlink/web@0.9.0` → https://straitlink.in/docs/sdks/web/
    - Capacitor / Ionic: `npm install @straitlink/capacitor@0.4.9 && npx cap sync` (Swift Package Manager on iOS; JitPack is added for you on Android)
      → https://straitlink.in/docs/sdks/capacitor/
-   - Server (creates links, sends events; secret key from an environment variable): `npm install @straitlink/node@0.8.2`
+   - Server (creates links, sends events; secret key from an environment variable): `npm install @straitlink/node@0.9.1`
      → https://straitlink.in/docs/sdks/node/
 5. **Wire it** exactly as the platform's docs page shows: create the client once with `publishableKey` and
    `endpoint: 'https://<handle>.strait.link'` (plus storage and the install referrer where the page says so), call

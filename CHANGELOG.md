@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.9.8 (29 Dec 2026)
 
+- The offline docs match the website of 29 December: the three-step Firebase move, and country rules through the API only.
 - The preview of `pause_link` and `resume_link` says to call that same tool again with `confirm: true` (it named
   `update_link`).
 - With no connection, a tool says which address did not answer and what to check, instead of only "fetch failed".

@@ -1,7 +1,7 @@
 {
  "source": "https://straitlink.in",
  "builtFrom": "site/content/docs",
- "siteCommit": "2dfa937",
+ "siteCommit": "493613e",
  "sections": [
   {
    "page": "What is Strait?",
@@ -414,7 +414,7 @@
    "group": "Get started",
    "section": "1. Find everything that used Dynamic Links",
    "url": "https://straitlink.in/docs/migrate-from-firebase/#1-find-everything-that-used-dynamic-links",
-   "markdown": "**Do this:** open a terminal in each code folder (app and backend) and paste these three searches.\n\n```bash\n# Backend: link creation through the REST API\ngrep -rn \"firebasedynamiclinks.googleapis.com\" .\n\n# Android and Flutter apps\ngrep -rn \"dynamiclinks\\|firebase_dynamic_links\\|getDynamicLink\" --include=*.kt --include=*.java --include=*.dart --include=*.gradle* .\n\n# React Native, iOS and Unity apps\ngrep -rn \"dynamic-links\\|DynamicLinks\\|handleUniversalLink\" --include=*.ts --include=*.tsx --include=*.js --include=*.swift --include=*.cs .\n```\n\nThen list the places people still see old links: emails, push messages, your website, QR codes, and SMS templates (in India, the ones registered under DLT).\n\n**You should see:** a short list of files and places, usually three or four. Each one is fixed by a step in this guide."
+   "markdown": "**Do this:** open a terminal in each code folder (app and backend) and paste these three searches.\n\n```bash\n# Backend: link creation through the REST API\ngrep -rn \"firebasedynamiclinks.googleapis.com\" .\n\n# Android and Flutter apps\ngrep -rn \"dynamiclinks\\|firebase_dynamic_links\\|getDynamicLink\" --include='*.kt' --include='*.java' --include='*.dart' --include='*.gradle*' .\n\n# React Native, iOS and Unity apps\ngrep -rn \"dynamic-links\\|DynamicLinks\\|handleUniversalLink\" --include='*.ts' --include='*.tsx' --include='*.js' --include='*.swift' --include='*.cs' .\n```\n\nThen list the places people still see old links: emails, push messages, your website, QR codes, and SMS templates (in India, the ones registered under DLT).\n\n**You should see:** a short list of files and places, usually three or four. Each one is fixed by a step in this guide."
   },
   {
    "page": "Migrate from Firebase Dynamic Links",
@@ -3893,27 +3893,20 @@
    "group": "Links",
    "section": null,
    "url": "https://straitlink.in/docs/country-rules/",
-   "markdown": "One link on a global campaign can send India to your Indian store page and Bangladesh to its own page, without separate links.\n\nCountry rules **only change web and fallback destinations**: where someone lands in a browser. That is the computer destination, the per-platform fallbacks, the link's destination when it opens as a web page, and your workspace fallback. Opening your app on the right screen, and sending people to Google Play or the App Store, are unchanged, so deep links and deferred deep links behave exactly as before."
+   "markdown": "One link on a global campaign can send India to your Indian store page and Bangladesh to its own page, without separate links.\n\nCountry rules **only change web and fallback destinations**: where someone lands in a browser. That is the computer destination, the per-platform fallbacks, the link's destination when it opens as a web page, and your workspace fallback. Opening your app on the right screen, and sending people to Google Play or the App Store, are unchanged, so deep links and deferred deep links behave exactly as before.\n\nA link can have up to 5 rules, each with up to 50 countries. The first rule that lists the visitor's country wins.\n\nThere is no screen for country rules in the dashboard yet: a developer sets them through the API. Without a developer, make one link for each country instead."
   },
   {
    "page": "Country rules",
    "group": "Links",
-   "section": "1. Add a rule",
-   "url": "https://straitlink.in/docs/country-rules/#1-add-a-rule",
-   "markdown": "In **Dashboard → Your links**, open the link's edit panel, find **Country rules** and press **Add a country rule**. Fill in:\n\n- **Countries**: 2-letter country codes separated by commas, like `IN, BD`.\n- **Web page**: the https page for people in those countries.\n\nA link can have up to 5 rules, each with up to 50 countries. The first rule that lists the visitor's country wins. Save the link.\n\n**You should see:** the rule saved on the link, and \"Rule 1\" with your countries and page when you open the panel again."
-  },
-  {
-   "page": "Country rules",
-   "group": "Links",
-   "section": "2. Or do it with the API",
-   "url": "https://straitlink.in/docs/country-rules/#2-or-do-it-with-the-api",
+   "section": "1. Set the rules with the API",
+   "url": "https://straitlink.in/docs/country-rules/#1-set-the-rules-with-the-api",
    "markdown": "[`POST /v1/links`](https://straitlink.in/docs/api/create-link/), [`POST /v1/links/batch`](https://straitlink.in/docs/api/batch-create-links/) and [`PATCH /v1/links/{slug}`](https://straitlink.in/docs/api/update-link/) accept `countryRules`, a list of `{ countries, url }`. A PATCH replaces all of a link's rules; `null` or `[]` removes them.\n\n```bash\ncurl -X PATCH https://strait.link/v1/links/summer \\\n  -H \"Authorization: Bearer $SECRET_KEY\" \\\n  -H \"Content-Type: application/json\" \\\n  -d '{\n    \"countryRules\": [\n      { \"countries\": [\"IN\"], \"url\": \"https://shop.example.com/in/summer\" },\n      { \"countries\": [\"BD\", \"NP\"], \"url\": \"https://shop.example.com/south-asia/summer\" }\n    ]\n  }'\n```\n\nCountry codes are trimmed and upper-cased for you. Every rule's page passes the same phishing and malware check as the link's destination.\n\n**You should see:** `200` with the link, its `countryRules` listing both rules."
   },
   {
    "page": "Country rules",
    "group": "Links",
-   "section": "3. Test it as a visitor from another country",
-   "url": "https://straitlink.in/docs/country-rules/#3-test-it-as-a-visitor-from-another-country",
+   "section": "2. Test it as a visitor from another country",
+   "url": "https://straitlink.in/docs/country-rules/#2-test-it-as-a-visitor-from-another-country",
    "markdown": "Ask [`GET /v1/simulate`](https://straitlink.in/docs/api/simulate-tap/), which records nothing:\n\n```bash\ncurl \"https://strait.link/v1/simulate?url=https://hilltop.strait.link/summer&ua=desktop&country=IN\" \\\n  -H \"Authorization: Bearer $SECRET_KEY\"\n```\n\n**You should see:** `\"countryRule\": true` and `location` set to your India page for `IN`, and the usual destination for a country without a rule. On a phone with your app installed, the decision is still to open the app."
   },
   {
@@ -4187,7 +4180,7 @@
    "group": "Server & API",
    "section": "Methods",
    "url": "https://straitlink.in/docs/sdks/node/#methods",
-   "markdown": "| Method | Endpoint |\n|---|---|\n| `createLink(input)` | [`POST /v1/links`](https://straitlink.in/docs/api/create-link/) |\n| `batchCreateLinks(links)` | [`POST /v1/links/batch`](https://straitlink.in/docs/api/batch-create-links/): up to 500; each answers on its own (`results[i].ok`) |\n| `getLink(slug)` | [`GET /v1/links/:slug`](https://straitlink.in/docs/api/get-link/) |\n| `listLinks()` | [`GET /v1/links`](https://straitlink.in/docs/api/list-links/): every active link, or one page (`{ links, nextCursor }`) with `{ limit, cursor, status }` |\n| `updateLink(slug, fields)` | [`PATCH /v1/links/:slug`](https://straitlink.in/docs/api/update-link/) |\n| `deactivateLink(slug)` | [`DELETE /v1/links/:slug`](https://straitlink.in/docs/api/deactivate-link/): pauses the link. `deleteLink` is its old name |\n| `getLinkQr(slug, opts?)`, `getCampaignQrZip(campaign, opts?)` | [One QR code](https://straitlink.in/docs/api/get-link-qr/), or [a campaign's codes as a ZIP](https://straitlink.in/docs/api/get-campaign-qr-zip/): `{ contentType, body }` |\n| `recordEvent(input)` | [`POST /v1/event`](https://straitlink.in/docs/api/send-event/): answers `{ ok, clickId, linkId }` |\n| `sendEvent(input)` | The same, with no answer |\n| `listTaps(q?)`, `listEvents(q?)` | [`GET /v1/taps`](https://straitlink.in/docs/api/list-taps/) and [`GET /v1/events`](https://straitlink.in/docs/api/list-events/): **oldest first**, a page at a time. Pass `from` for recent ones |\n| `getAnalytics(q?)`, `getUsage()`, `getReferrals(q?)` | [Analytics](https://straitlink.in/docs/api/get-analytics/), [this month's usage](https://straitlink.in/docs/api/get-usage/), [referrals](https://straitlink.in/docs/api/get-referrals/) |\n| `simulateTap({ url, ua?, country? })` | [`GET /v1/simulate`](https://straitlink.in/docs/api/simulate-tap/): a dry run, nothing is recorded |\n| `exportData(q)`, `createExportToken(input)` | [Download your data](https://straitlink.in/docs/api/export/), or [a short-lived token](https://straitlink.in/docs/api/create-export-token/) for it |\n| `testWebhook(id)`, `listWebhookDeliveries(id, opts?)`, `redeliverWebhookDelivery(id)` | [Test a webhook](https://straitlink.in/docs/api/test-webhook/), [its deliveries](https://straitlink.in/docs/api/list-webhook-deliveries/), [send one again](https://straitlink.in/docs/api/redeliver-webhook-delivery/) |\n| `listDomains()`, `addDomain(hostname)`, `removeDomain(hostname)` | [Custom domains](https://straitlink.in/docs/custom-domains/) |\n| `getWorkspace()` | [`GET /v1/workspace`](https://straitlink.in/docs/api/get-workspace/): the workspace and what the key may do |\n| `verifyWebhook(rawBody, headers, secret, opts?)` | No request: checks a [webhook](https://straitlink.in/docs/webhooks/) signature |\n\nFull request and response details are in the [REST API reference](https://straitlink.in/docs/api/)."
+   "markdown": "| Method | Endpoint |\n|---|---|\n| `createLink(input)` | [`POST /v1/links`](https://straitlink.in/docs/api/create-link/) |\n| `batchCreateLinks(links)` | [`POST /v1/links/batch`](https://straitlink.in/docs/api/batch-create-links/): up to 500; each answers on its own (`results[i].ok`) |\n| `getLink(slug)` | [`GET /v1/links/:slug`](https://straitlink.in/docs/api/get-link/) |\n| `listLinks()` | [`GET /v1/links`](https://straitlink.in/docs/api/list-links/): every active link, or one page (`{ links, nextCursor }`) with `{ limit, cursor, status }` |\n| `updateLink(slug, fields)` | [`PATCH /v1/links/:slug`](https://straitlink.in/docs/api/update-link/) |\n| `deactivateLink(slug)` | [`DELETE /v1/links/:slug`](https://straitlink.in/docs/api/deactivate-link/): pauses the link. `deleteLink` is its old name |\n| `getLinkQr(slug, opts?)`, `getCampaignQrZip(campaign, opts?)` | [One QR code](https://straitlink.in/docs/api/get-link-qr/), or [a campaign's codes as a ZIP](https://straitlink.in/docs/api/get-campaign-qr-zip/): `{ contentType, body }` |\n| `recordEvent(input)` | [`POST /v1/event`](https://straitlink.in/docs/api/send-event/): answers `{ ok, clickId, linkId }` |\n| `sendEvent(input)` | The same, with no answer |\n| `listTaps(q?)`, `listEvents(q?)` | [`GET /v1/taps`](https://straitlink.in/docs/api/list-taps/) and [`GET /v1/events`](https://straitlink.in/docs/api/list-events/): **oldest first**, a page at a time. Pass `from` for recent ones |\n| `listInstalls(q?)`, `getFunnel(q?)` | Installs, and how many people went from click to app to goal |\n| `getAppSetup()`, `verifyAppSetup()` | Your app settings in Strait, and a check that they work |\n| `getAnalytics(q?)`, `getUsage()`, `getReferrals(q?)` | [Analytics](https://straitlink.in/docs/api/get-analytics/), [this month's usage](https://straitlink.in/docs/api/get-usage/), [referrals](https://straitlink.in/docs/api/get-referrals/) |\n| `simulateTap({ url, ua?, country? })` | [`GET /v1/simulate`](https://straitlink.in/docs/api/simulate-tap/): a dry run, nothing is recorded |\n| `exportData(q)`, `createExportToken(input)` | [Download your data](https://straitlink.in/docs/api/export/), or [a short-lived token](https://straitlink.in/docs/api/create-export-token/) for it |\n| `testWebhook(id)`, `listWebhookDeliveries(id, opts?)`, `redeliverWebhookDelivery(id)` | [Test a webhook](https://straitlink.in/docs/api/test-webhook/), [its deliveries](https://straitlink.in/docs/api/list-webhook-deliveries/), [send one again](https://straitlink.in/docs/api/redeliver-webhook-delivery/) |\n| `listDomains()`, `addDomain(hostname)`, `removeDomain(hostname)` | [Custom domains](https://straitlink.in/docs/custom-domains/) |\n| `getWorkspace()` | [`GET /v1/workspace`](https://straitlink.in/docs/api/get-workspace/): the workspace and what the key may do |\n| `verifyWebhook(rawBody, headers, secret, opts?)` | No request: checks a [webhook](https://straitlink.in/docs/webhooks/) signature |\n\nFull request and response details are in the [REST API reference](https://straitlink.in/docs/api/)."
   },
   {
    "page": "Node (server)",
@@ -5336,6 +5329,13 @@
    "section": "Next steps",
    "url": "https://straitlink.in/docs/cli/move-firebase/#next-steps",
    "markdown": "- [Swap the SDK in your app](https://straitlink.in/docs/migrate-from-firebase/sdk/)\n- [Switch your server and check on a phone](https://straitlink.in/docs/migrate-from-firebase/cutover/)"
+  },
+  {
+   "page": "Troubleshooting",
+   "group": "Help",
+   "section": "Is there an outage?",
+   "url": "https://straitlink.in/docs/troubleshooting/#is-there-an-outage",
+   "markdown": "Open [status.strait.link](https://status.strait.link/) first. It says whether links, the API and the dashboard are up right now. If everything there is up, the cause is on this page."
   },
   {
    "page": "Troubleshooting",
